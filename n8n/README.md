@@ -1,6 +1,6 @@
 # n8n services — Member 6: Alerts + Savings goals
 
-Workflow files: `M5 - Alerts.json` (repo root) and `n8n/M6 - savings goals.json`.
+Workflow files: `n8n/M5 - Alerts.json` and `n8n/M6 - savings goals.json`.
 Import into n8n via ⋯ → Import from File.
 
 ## Alerts — POST https://bcreative.app.n8n.cloud/webhook/alerts
