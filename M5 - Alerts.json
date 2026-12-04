@@ -1,0 +1,88 @@
+{
+  "name": "M5 - Alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alerts",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ba7e245c-6d8b-49d7-8f9e-c90d8bec1ce2",
+      "name": "Webhook",
+      "webhookId": "b1cc9a50-804c-464f-a392-8f33445ec674"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst balance = Number(body.balance ?? 0);\nconst threshold = Number(body.threshold ?? 50);\nconst horizonDays = Number(body.horizonDays ?? 14);\nconst reminderDays = Number(body.reminderDays ?? 7);\nconst bills = Array.isArray(body.bills) ? body.bills : [];\nconst income = Array.isArray(body.income) ? body.income : [];\n\nconst DAY = 86400000;\nconst toDate = s => new Date(s + 'T00:00:00Z');\nconst today = body.today ? toDate(body.today) : toDate(new Date().toISOString().slice(0, 10));\nconst fmt = d => d.toISOString().slice(0, 10);\nconst nice = s => toDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });\nconst money = n => (n < 0 ? '-$' : '$') + Math.abs(n).toFixed(2).replace(/\\.00$/, '');\nconst daysUntil = s => Math.round((toDate(s) - today) / DAY);\n\nconst alerts = [];\n\n// 1. Bills due soon\nfor (const b of bills) {\n  const d = daysUntil(b.dueDate);\n  if (d >= 0 && d <= reminderDays) {\n    const when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;\n    alerts.push({\n      type: 'bill_due',\n      date: b.dueDate,\n      amount: Number(b.amount),\n      message: `${b.name} (${money(Number(b.amount))}) is due ${when} (${nice(b.dueDate)}).`\n    });\n  }\n}\n\n// 2. Day-by-day balance projection\nlet running = balance;\nlet lowestBalance = balance;\nlet lowestDate = fmt(today);\nlet firstLow = null;\nlet firstNegative = null;\nconst projection = [];\n\nfor (let i = 0; i <= horizonDays; i++) {\n  const ds = fmt(new Date(today.getTime() + i * DAY));\n  for (const inc of income) if (inc.date === ds) running += Number(inc.amount);\n  for (const b of bills) if (b.dueDate === ds) running -= Number(b.amount);\n  projection.push({ date: ds, balance: Math.round(running * 100) / 100 });\n  if (running < lowestBalance) { lowestBalance = running; lowestDate = ds; }\n  if (firstLow === null && running < threshold) firstLow = ds;\n  if (firstNegative === null && running < 0) firstNegative = ds;\n}\n\n// 3. Overdraft or low-balance warning\nif (firstNegative) {\n  alerts.push({\n    type: 'overdraft',\n    date: firstNegative,\n    message: `Heads-up: your balance is projected to go below $0 on ${nice(firstNegative)} (lowest ${money(lowestBalance)} on ${nice(lowestDate)}).`\n  });\n} else if (firstLow) {\n  alerts.push({\n    type: 'low_balance',\n    date: firstLow,\n    message: `Your balance is projected to drop below ${money(threshold)} on ${nice(firstLow)}.`\n  });\n}\n\nalerts.sort((a, b) => a.date.localeCompare(b.date));\n\nreturn [{\n  json: {\n    today: fmt(today),\n    startingBalance: balance,\n    alerts,\n    lowestBalance: Math.round(lowestBalance * 100) / 100,\n    lowestDate,\n    projection\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "7a47a351-deb6-4880-b750-8826c988076f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "09c6f9b5-368e-41bd-b724-a68d6a39b94c",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "8662efc1-8a06-4183-aa55-dc314435d60d",
+  "meta": {
+    "instanceId": "96c2903d85121426882225654de473f28765b6ab6d366293390386e1eefdc474"
+  },
+  "nodeGroups": [],
+  "id": "UmwB7xgAPH9E89NB",
+  "tags": []
+}
