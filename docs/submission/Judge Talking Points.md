@@ -5,6 +5,7 @@
 - **Competitor-Informed Design:** Combines the best of **Intuit** (*Safe to Spend*), **Buddy** (*friendly, zero-homework UX*), and **Monarch** (*AI Q&A & weekly recaps*) while cutting enterprise bloat.
 
 ## Technical Highlights
+- **AI-Native Team Workflow:** **Lovable** for rapid UI generation, **Antigravity** for full-stack agentic engineering, and **GitHub** as our single source of truth across 6 parallel feature branches.
 - **End-to-End Modern Stack:** React / Next.js on Vercel, Supabase for Auth & Postgres, Plaid Sandbox for real-world banking flows, and OpenAI for contextual financial coaching.
 - **Contextual AI (Not Generic Chat):** The AI Financial Coach grounds every answer in the user's live balance, upcoming bills, and categorized transactions.
 - **Security First:** Environment variables isolated via `.env.example` / `.gitignore`, Plaid Sandbox for safe testing, and Supabase Auth.

@@ -21,5 +21,5 @@
    - Show the **10-Second Weekly Financial Recap**.
 
 ## 4. Wrap-Up & Impact (30 seconds)
-- Recap tech stack: **React / Next.js, Supabase, Plaid Sandbox, OpenAI, Vercel** (built with **Antigravity**).
+- Recap tech stack & workflow: **Lovable** (UI generation), **Antigravity** (AI engineering), **GitHub** (single source of truth), **React / Next.js, Supabase, Plaid Sandbox, OpenAI, Vercel**.
 - Close with how MoneyMate helps students stay out of the red with zero spreadsheets.

@@ -1,11 +1,13 @@
 # Architecture
 
-## Tech Stack
+## Tech Stack & Tooling
+- **UI Generation:** Lovable (UI generation tool)
+- **Source of Truth:** GitHub (`cynsou/money-mate` — single source of truth for branches, PRs & deployments)
+- **Development & Integration:** Antigravity
 - **Frontend & API:** React / Next.js (deployed on Vercel)
 - **Auth & Database:** Supabase
 - **Bank Sync:** Plaid Sandbox
 - **AI Financial Coach:** OpenAI
-- **Development Workflow:** Antigravity
 
 ## High-Level System Overview
 

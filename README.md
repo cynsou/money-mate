@@ -17,9 +17,11 @@
 
 ---
 
-## Tech Stack
+## Tech Stack & Tooling
 
-- **Antigravity** (AI-assisted development)
+- **Lovable** (UI generation tool)
+- **GitHub** (Single source of truth — code, branches & PRs)
+- **Antigravity** (AI-assisted development & backend integration)
 - **React / Next.js** (Frontend & API routes)
 - **Supabase** (Authentication & PostgreSQL database)
 - **Plaid Sandbox** (Bank connection & transactions)
@@ -51,7 +53,8 @@ MoneyMate/
 │   ├── assignment/       # Assignment brief & rubric PDFs
 │   ├── research/         # Competitor analysis & user needs
 │   ├── planning/         # Architecture, team ownership, build order, testing plan
-│   └── screenshots/      # UI mockups, wireframes, and demo screenshots
+│   ├── screenshots/      # UI mockups, wireframes, and demo screenshots
+│   └── submission/       # Hackathon demo script, feature list, judge talking points & deck
 ├── src/                  # Application source code
 ├── public/               # Static assets
 ├── .env.example          # Environment variable template (never commit .env)
@@ -62,11 +65,18 @@ MoneyMate/
 
 ---
 
+## Team Workflow Rules
+
+- **Lovable = UI generation tool:** Use Lovable to generate and iterate on UI screens/components, then sync or copy UI updates into `feature/frontend` on GitHub.
+- **GitHub = Source of truth:** All team code, docs, feature branches, and Vercel deployments live in `https://github.com/cynsou/money-mate`. Always `git pull` from GitHub before starting work, push to your assigned `feature/*` branch, and merge into `main` via Pull Request.
+
+---
+
 ## Getting Started
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/<your-org-or-username>/money-mate.git
+   git clone https://github.com/cynsou/money-mate.git
    cd money-mate
    ```
 2. **Install dependencies:**
