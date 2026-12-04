@@ -1,0 +1,94 @@
+{
+  "today": "2026-12-04",
+  "startingBalance": 585,
+  "alerts": [
+    {
+      "type": "bill_due",
+      "date": "2026-12-05",
+      "amount": 380,
+      "message": "Car payment ($380) is due tomorrow (Dec 5)."
+    },
+    {
+      "type": "bill_due",
+      "date": "2026-12-08",
+      "amount": 85,
+      "message": "Phone bill ($85) is due in 4 days (Dec 8)."
+    },
+    {
+      "type": "bill_due",
+      "date": "2026-12-10",
+      "amount": 290,
+      "message": "Student loan ($290) is due in 6 days (Dec 10)."
+    },
+    {
+      "type": "overdraft",
+      "date": "2026-12-10",
+      "message": "Heads-up: your balance is projected to go below $0 on Dec 10 (lowest -$238 on Dec 14)."
+    }
+  ],
+  "lowestBalance": -238,
+  "lowestDate": "2026-12-14",
+  "projection": [
+    {
+      "date": "2026-12-04",
+      "balance": 585
+    },
+    {
+      "date": "2026-12-05",
+      "balance": 205
+    },
+    {
+      "date": "2026-12-06",
+      "balance": 205
+    },
+    {
+      "date": "2026-12-07",
+      "balance": 205
+    },
+    {
+      "date": "2026-12-08",
+      "balance": 120
+    },
+    {
+      "date": "2026-12-09",
+      "balance": 120
+    },
+    {
+      "date": "2026-12-10",
+      "balance": -170
+    },
+    {
+      "date": "2026-12-11",
+      "balance": -170
+    },
+    {
+      "date": "2026-12-12",
+      "balance": -193
+    },
+    {
+      "date": "2026-12-13",
+      "balance": -193
+    },
+    {
+      "date": "2026-12-14",
+      "balance": -238
+    },
+    {
+      "date": "2026-12-15",
+      "balance": 1862
+    },
+    {
+      "date": "2026-12-16",
+      "balance": 1862
+    },
+    {
+      "date": "2026-12-17",
+      "balance": 1862
+    },
+    {
+      "date": "2026-12-18",
+      "balance": 1862
+    }
+  ],
+  "warnings": []
+}
