@@ -1,6 +1,7 @@
-# n8n services — Alerts (Member 6: Alerts + Goals)
+# n8n services — Member 6: Alerts + Savings goals
 
-Workflow file: `M5 - Alerts.json` (repo root) — import into n8n via ⋯ → Import from File.
+Workflow files: `M5 - Alerts.json` (repo root) and `n8n/M6 - savings goals.json`.
+Import into n8n via ⋯ → Import from File.
 
 ## Alerts — POST https://bcreative.app.n8n.cloud/webhook/alerts
 
@@ -18,7 +19,22 @@ Workflow file: `M5 - Alerts.json` (repo root) — import into n8n via ⋯ → Im
 - `projection` (14 days) can drive a balance chart on the dashboard
 
 **Suggested env variable:** `N8N_ALERTS_URL=https://bcreative.app.n8n.cloud/webhook/alerts`
-Call it from a Next.js API route (server side). No API keys are needed for this endpoint.
 
-## Planned
-- Savings goals progress
+## Savings goals — POST https://bcreative.app.n8n.cloud/webhook/goals
+
+**Send (JSON):**
+{ "today": "2026-12-04",
+  "goals": [{ "name": "Emergency fund", "target": 1000, "saved": 250,
+              "targetDate": "2027-06-01", "monthlyContribution": 100 }] }
+(`monthlyContribution` is optional)
+
+**Returns (JSON):**
+{ "goals": [{ "name", "percent", "remaining", "neededPerMonth", "projectedFinish", "status", "message" }] }
+
+- status: on_track | behind | no_plan | no_deadline | complete | overdue
+- `percent` drives the progress bar; `message` is the card text, e.g.
+  "Emergency fund: 25% there. You need $128/month to reach $1,000 by Jun 2027; at $100/month you'd get there in Aug 2027."
+
+**Suggested env variable:** `N8N_GOALS_URL=https://bcreative.app.n8n.cloud/webhook/goals`
+
+Call both from Next.js API routes (server side). No API keys are needed for these endpoints.
