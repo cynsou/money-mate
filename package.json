@@ -1,0 +1,18 @@
+{
+  "name": "money-mate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MoneyMate — The judgment-free AI friend for your bank account.",
+  "scripts": {
+    "dev": "echo \"Add your dev server command here (e.g., next dev or vite)\"",
+    "build": "echo \"Add your build command here\"",
+    "test": "echo \"Add your test runner here\""
+  },
+  "keywords": [
+    "ai",
+    "financial-planner",
+    "budgeting",
+    "hackathon"
+  ],
+  "license": "UNLICENSED"
+}
