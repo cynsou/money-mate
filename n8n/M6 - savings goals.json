@@ -1,0 +1,88 @@
+{
+  "name": "M6 - savings goals",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "goals",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2745c62f-346b-472f-8b1b-903b85b25a27",
+      "name": "Webhook",
+      "webhookId": "e801d92b-e8d6-4bd9-bbd0-957ed79c3c98"
+    },
+    {
+      "parameters": {
+        "jsCode": "// M6 – Savings goals v2 (hardened). Same output format as v1, plus a \"warnings\" list.\nconst raw = $input.first().json.body;\nconst body = raw && typeof raw === 'object' ? raw : {};\nconst warnings = [];\n\nconst DAY = 86400000;\nconst isDate = s => typeof s === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00Z'));\nconst toDate = s => new Date(s + 'T00:00:00Z');\nconst num = (v, d) => { const n = Number(v); return v !== null && v !== '' && v !== undefined && Number.isFinite(n) ? n : d; };\nconst money = n => '$' + Math.round(n).toLocaleString('en-US');\nconst monthYear = d => d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });\n\nlet todayStr = new Date().toISOString().slice(0, 10);\nif (body.today !== undefined) {\n  if (isDate(body.today)) todayStr = body.today;\n  else warnings.push(`\"today\" must be YYYY-MM-DD; used ${todayStr} (UTC) instead.`);\n}\nconst today = toDate(todayStr);\n\nconst goals = Array.isArray(body.goals) ? body.goals : [];\n\nconst results = goals.map(g => {\n  g = g && typeof g === 'object' ? g : {};\n  const name = g.name || 'Goal';\n  const target = num(g.target, null);\n  const saved = Math.max(0, num(g.saved, 0));\n\n  if (target === null || target <= 0) {\n    return { name, target, saved, status: 'invalid', message: `${name}: add a target amount to track this goal.` };\n  }\n\n  let monthly = num(g.monthlyContribution, null);\n  if (g.monthlyContribution !== undefined && monthly === null) {\n    warnings.push(`${name}: monthlyContribution is not a number; ignored.`);\n  }\n  if (monthly !== null && monthly < 0) monthly = Math.abs(monthly);\n\n  let targetDate = null;\n  if (g.targetDate !== undefined && g.targetDate !== null && g.targetDate !== '') {\n    if (isDate(g.targetDate)) targetDate = g.targetDate;\n    else warnings.push(`${name}: targetDate must be YYYY-MM-DD; treated as no deadline.`);\n  }\n\n  const remaining = Math.max(0, target - saved);\n  const percent = Math.min(100, Math.round(saved / target * 100));\n  const out = { name, target, saved, remaining, percent };\n\n  if (remaining === 0) {\n    return { ...out, status: 'complete', message: `${name}: goal reached!` };\n  }\n\n  let finish = null;\n  if (monthly !== null && monthly > 0) {\n    finish = new Date(today);\n    finish.setUTCMonth(finish.getUTCMonth() + Math.ceil(remaining / monthly));\n    out.projectedFinish = finish.toISOString().slice(0, 10);\n  }\n\n  if (targetDate) {\n    const days = Math.round((toDate(targetDate) - today) / DAY);\n    if (days <= 0) {\n      return { ...out, status: 'overdue', message: `${name}: the target date has passed with ${money(remaining)} to go. Pick a new date?` };\n    }\n    const months = Math.max(1, days / 30.44);\n    const needed = Math.ceil(remaining / months);\n    out.monthsLeft = Math.round(months * 10) / 10;\n    out.neededPerMonth = needed;\n    const by = monthYear(toDate(targetDate));\n    if (monthly === null) {\n      out.status = 'no_plan';\n      out.message = `${name}: ${percent}% there. Save ${money(needed)}/month to reach ${money(target)} by ${by}.`;\n    } else if (monthly >= needed) {\n      out.status = 'on_track';\n      out.message = `${name}: ${percent}% there and on track. At ${money(monthly)}/month you'll reach ${money(target)} by ${monthYear(finish)}.`;\n    } else {\n      out.status = 'behind';\n      out.message = finish\n        ? `${name}: ${percent}% there. You need ${money(needed)}/month to reach ${money(target)} by ${by}; at ${money(monthly)}/month you'd get there in ${monthYear(finish)}.`\n        : `${name}: ${percent}% there. You need ${money(needed)}/month to reach ${money(target)} by ${by}.`;\n    }\n  } else if (finish) {\n    out.status = 'no_deadline';\n    out.message = `${name}: ${percent}% there. At ${money(monthly)}/month you'll reach ${money(target)} by ${monthYear(finish)}.`;\n  } else {\n    out.status = 'no_plan';\n    out.message = `${name}: ${percent}% there, ${money(remaining)} to go.`;\n  }\n  return out;\n});\n\nreturn [{ json: { today: todayStr, goals: results, warnings } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "c9f76910-a87e-48f0-8cdb-4e07a1ced0f4",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "7651306e-4bfa-48b7-9a2f-969873be1c7b",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "9c8ceb4c-cf76-41a0-9782-c2da24877765",
+  "meta": {
+    "instanceId": "96c2903d85121426882225654de473f28765b6ab6d366293390386e1eefdc474"
+  },
+  "nodeGroups": [],
+  "id": "w8qlfH5QmTjcx6zp",
+  "tags": []
+}

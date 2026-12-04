@@ -1,0 +1,41 @@
+{
+  "today": "2026-12-04",
+  "goals": [
+    {
+      "name": "Emergency fund",
+      "target": 1000,
+      "saved": 250,
+      "remaining": 750,
+      "percent": 25,
+      "projectedFinish": "2027-08-04",
+      "monthsLeft": 5.9,
+      "neededPerMonth": 128,
+      "status": "behind",
+      "message": "Emergency fund: 25% there. You need $128/month to reach $1,000 by Jun 2027; at $100/month you'd get there in Aug 2027."
+    },
+    {
+      "name": "Spring break trip",
+      "target": 600,
+      "saved": 450,
+      "remaining": 150,
+      "percent": 75,
+      "projectedFinish": "2027-02-04",
+      "monthsLeft": 2.9,
+      "neededPerMonth": 53,
+      "status": "on_track",
+      "message": "Spring break trip: 75% there and on track. At $75/month you'll reach $600 by Feb 2027."
+    },
+    {
+      "name": "New laptop",
+      "target": 1200,
+      "saved": 0,
+      "remaining": 1200,
+      "percent": 0,
+      "monthsLeft": 8.3,
+      "neededPerMonth": 144,
+      "status": "no_plan",
+      "message": "New laptop: 0% there. Save $144/month to reach $1,200 by Aug 2027."
+    }
+  ],
+  "warnings": []
+}

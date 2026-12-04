@@ -1,0 +1,15 @@
+{
+  "today": "2026-12-04",
+  "balance": 585,
+  "threshold": 50,
+  "bills": [
+    { "name": "Car payment",  "amount": 380, "dueDate": "2026-12-05" },
+    { "name": "Phone bill",   "amount": 85,  "dueDate": "2026-12-08" },
+    { "name": "Student loan", "amount": 290, "dueDate": "2026-12-10" },
+    { "name": "Streaming",    "amount": 23,  "dueDate": "2026-12-12" },
+    { "name": "Gym",          "amount": 45,  "dueDate": "2026-12-14" }
+  ],
+  "income": [
+    { "name": "Paycheck", "amount": 2100, "date": "2026-12-15" }
+  ]
+}
