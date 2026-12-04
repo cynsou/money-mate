@@ -11,5 +11,19 @@
 
 ## Core Workflow Principles
 
-- **Lovable = UI generation tool:** Used to rapidly design and generate frontend screens and components, which flow into `feature/frontend`.
-- **GitHub = Source of truth:** All teammates pull from and push to GitHub (`cynsou/money-mate`). Feature branches merge into `main` via Pull Requests so backend/API work in Antigravity and UI work from Lovable never overwrite each other.
+- **Lovable = UI generation tool** (never auto-sync directly to `main`).
+- **GitHub = Source of truth** (`cynsou/money-mate`).
+
+```text
+Lovable
+   ↓
+Export code
+   ↓
+Local machine
+   ↓
+Feature branch
+   ↓
+GitHub PR
+```
+
+Every UI change is exported from Lovable to a teammate's local machine, committed to a `feature/*` branch, and merged into `main` through a GitHub Pull Request so backend/API work in Antigravity is never overwritten.

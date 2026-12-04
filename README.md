@@ -67,8 +67,27 @@ MoneyMate/
 
 ## Team Workflow Rules
 
-- **Lovable = UI generation tool:** Use Lovable to generate and iterate on UI screens/components, then sync or copy UI updates into `feature/frontend` on GitHub.
-- **GitHub = Source of truth:** All team code, docs, feature branches, and Vercel deployments live in `https://github.com/cynsou/money-mate`. Always `git pull` from GitHub before starting work, push to your assigned `feature/*` branch, and merge into `main` via Pull Request.
+- **Lovable = UI generation tool** (do **not** sync Lovable directly to `main`).
+- **GitHub = Source of truth** (`https://github.com/cynsou/money-mate`).
+
+### UI-to-GitHub Pipeline
+
+```text
+Lovable
+   ↓
+Export code
+   ↓
+Local machine
+   ↓
+Feature branch
+   ↓
+GitHub PR
+```
+
+1. Generate or iterate on UI screens in **Lovable**.
+2. **Export code** from Lovable to your **local machine** (integrate/refine in Antigravity).
+3. Commit and push changes to your assigned **`feature/*` branch** (never directly to `main`).
+4. Open a **GitHub PR** for team review and merge into `main`.
 
 ---
 

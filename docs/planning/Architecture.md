@@ -9,6 +9,20 @@
 - **Bank Sync:** Plaid Sandbox
 - **AI Financial Coach:** OpenAI
 
+## Development Pipeline
+
+```text
+Lovable
+   ↓
+Export code
+   ↓
+Local machine
+   ↓
+Feature branch
+   ↓
+GitHub PR
+```
+
 ## High-Level System Overview
 
 ```text
