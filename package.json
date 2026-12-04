@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "echo \"Add your dev server command here (e.g., next dev or vite)\"",
     "build": "echo \"Add your build command here\"",
-    "test": "echo \"Add your test runner here\""
+    "test": "echo \"Add your test runner here\"",
+    "test:plaid": "node --test \"supabase/functions/**/*.test.ts\" \"src/features/plaid/*.test.ts\"",
+    "plaid:sandbox-check": "node --env-file=.env.local scripts/plaid-sandbox-check.ts --user user_transactions_dynamic"
   },
   "keywords": [
     "ai",
