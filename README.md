@@ -69,6 +69,8 @@ MoneyMate/
 
 - **Lovable = UI generation tool** (do **not** sync Lovable directly to `main`).
 - **GitHub = Source of truth** (`https://github.com/cynsou/money-mate`).
+- **GitHub `main` = Protected Branch** (locked from direct edits — changes only enter `main` via reviewed Pull Requests).
+- **Feature Branches (`feature/*`) = Development Branches** (where each teammate actively writes, tests, and pushes code).
 
 ### UI-to-GitHub Pipeline
 

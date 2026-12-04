@@ -13,6 +13,8 @@
 
 - **Lovable = UI generation tool** (never auto-sync directly to `main`).
 - **GitHub = Source of truth** (`cynsou/money-mate`).
+- **GitHub `main` = Protected Branch** (always clean and working; updated only via Pull Requests).
+- **Feature Branches (`feature/*`) = Development Branches** (individual workspaces where teammates build and test features).
 
 ```text
 Lovable
