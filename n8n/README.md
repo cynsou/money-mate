@@ -38,3 +38,11 @@ Import into n8n via ⋯ → Import from File.
 **Suggested env variable:** `N8N_GOALS_URL=https://bcreative.app.n8n.cloud/webhook/goals`
 
 Call both from Next.js API routes (server side). No API keys are needed for these endpoints.
+
+## For the frontend builder
+- Copy `n8n/moneyMateServices.js` to `src/lib/` and call `getAlerts({ balance, bills, income })` and `getGoals({ goals })`.
+  Each returns `{ ok, error, data }` and never throws, so show a friendly message when `ok` is false.
+- It sends the user's **local** date as `today` automatically.
+- Test data: `n8n/fixtures/maya-*.json`. Your screen should show exactly what's in the matching `*.expected.json`.
+- Both services also return a `warnings` list (e.g. a bill skipped for a missing date). Bill and income amounts can be
+  positive or negative (Plaid style); they're treated as sizes.
