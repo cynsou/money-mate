@@ -11,6 +11,12 @@ import {
 } from "../lib/money";
 import { autoBucketMerchant } from "../lib/userLedger";
 import { cleanTextForSpeech } from "../lib/voiceAssistant";
+import {
+  buildCoachSkillInstructions,
+  isNoUiSlopSkillQuery,
+  NO_UI_SLOP_SKILL,
+} from "../ai-coach/skills";
+import { buildLocalCoachFallback } from "../lib/coach.server";
 
 describe("safe to spend", () => {
   it("$500 balance with $480 rent due tomorrow leaves $20", () => {
@@ -18,7 +24,9 @@ describe("safe to spend", () => {
   });
   it("ignores bills due after the window or already paid", () => {
     expect(safeToSpend(500, [{ name: "Later", amount: 100, dueInDays: 30 }])).toBe(500);
-    expect(safeToSpend(500, [{ name: "Paid Rent", amount: 480, dueInDays: 1, isPaid: true }])).toBe(500);
+    expect(safeToSpend(500, [{ name: "Paid Rent", amount: 480, dueInDays: 1, isPaid: true }])).toBe(
+      500,
+    );
   });
   it("assigns Green (>$100), Yellow ($0-$100), and Red (<$0) risk states accurately", () => {
     const green = calculateSafeToSpendSummary({ ...demoAccount, balance: 800 });
@@ -37,11 +45,19 @@ describe("safe to spend", () => {
 
 describe("watch out warnings", () => {
   it("warns when safe to spend drops below $50", () => {
-    const a = { ...demoAccount, balance: 500, bills: [{ name: "Rent", amount: 480, dueInDays: 1 }] };
+    const a = {
+      ...demoAccount,
+      balance: 500,
+      bills: [{ name: "Rent", amount: 480, dueInDays: 1 }],
+    };
     expect(buildAlerts(a).some((x) => x.title === "Running low")).toBe(true);
   });
   it("no low-balance warning with plenty left", () => {
-    const a = { ...demoAccount, balance: 2000, bills: [{ name: "Rent", amount: 480, dueInDays: 10 }] };
+    const a = {
+      ...demoAccount,
+      balance: 2000,
+      bills: [{ name: "Rent", amount: 480, dueInDays: 10 }],
+    };
     expect(buildAlerts(a)).toHaveLength(0);
   });
 });
@@ -62,8 +78,8 @@ describe("subscriptions, forecast calendar, and voice speech cleaner", () => {
     };
     const cal = buildForecastCalendar(tightAccount, 14);
     expect(cal.days).toHaveLength(14);
-    expect(cal.days[1].status).toBe("red");
-    expect(cal.days[7].events.some((e) => e.kind === "income")).toBe(true);
+    expect(cal.days[1]?.status).toBe("red");
+    expect(cal.days[7]?.events.some((e) => e.kind === "income")).toBe(true);
   });
 
   it("auto-sorts merchants into student buckets and cleans voice TTS text", () => {
@@ -86,5 +102,27 @@ describe("which balance the app uses", () => {
   });
   it("falls back to the sample account with no saved accounts", () => {
     expect(accountFor([], "Sam").isSample).toBe(true);
+  });
+});
+
+describe("AI coach no-ui-slop skill integration", () => {
+  it("loads the no-ui-slop skill markdown and enforces anti-slop coach instructions", () => {
+    expect(NO_UI_SLOP_SKILL.name).toBe("no-ui-slop");
+    expect(NO_UI_SLOP_SKILL.markdown).toContain("# No UI slop");
+    expect(buildCoachSkillInstructions("Can I afford pizza?")).toContain(
+      "Active skill — no-ui-slop",
+    );
+    expect(isNoUiSlopSkillQuery("How does the No UI slop skill work?")).toBe(true);
+    expect(buildCoachSkillInstructions("Apply no-ui-slop review")).toContain("## 5. Review");
+  });
+
+  it("returns grounded, emoji-free fallback replies for both money and skill queries", () => {
+    const spendReply = buildLocalCoachFallback(demoAccount, "Can I afford an $18 pizza tonight?");
+    expect(spendReply).toContain("$18.00");
+    expect(spendReply).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+
+    const skillReply = buildLocalCoachFallback(demoAccount, "Tell me about the No UI slop skill");
+    expect(skillReply).toContain("390px");
+    expect(skillReply).toContain("1440px");
   });
 });

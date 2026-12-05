@@ -11,7 +11,7 @@ export interface VoiceListenSession {
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as unknown as Record<string, unknown>;
-  return typeof (w.SpeechRecognition ?? w.webkitSpeechRecognition) === "function";
+  return typeof (w["SpeechRecognition"] ?? w["webkitSpeechRecognition"]) === "function";
 }
 
 export function isSpeechSynthesisSupported(): boolean {
@@ -82,7 +82,7 @@ export function startVoiceListening(options: {
 }): VoiceListenSession | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as Record<string, any>;
-  const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"];
 
   if (typeof Ctor !== "function") {
     options.onError?.("Voice input works best in Chrome, Edge, or Safari — or type below!");
