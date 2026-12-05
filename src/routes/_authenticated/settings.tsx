@@ -62,7 +62,7 @@ function Settings() {
   const navigate = useNavigate();
   const { data: profile } = useSuspenseQuery(profileQuery);
   const { data: accounts } = useSuspenseQuery(bankAccountsQuery);
-  const { sandboxSynced, syncSandboxTransactions } = useUserLedger(
+  const { sandboxSynced, syncSandboxTransactions, applyPlaidTransactions } = useUserLedger(
     profile?.id,
     accounts.map((x) => x.balance),
     profile?.displayName ?? "",
@@ -186,16 +186,20 @@ function Settings() {
 
       <BankConnectionPanel
         supabase={supabase}
+        userId={profile?.id}
+        savedAccounts={accounts}
+        onRemoveSingleAccount={(id) => removeAccount.mutate(id)}
         onTransactionsChanged={() => {
           void qc.invalidateQueries({ queryKey: bankAccountsQuery.queryKey });
         }}
+        onPlaidTransactionsImported={applyPlaidTransactions}
         onFallbackSandboxSync={syncSandboxTransactions}
         sandboxSynced={sandboxSynced}
       />
 
       <Section
-        title="Bank balances"
-        description="Safe to Spend sums the balances below. Store only nicknames and optional last 4 digits—never full account numbers or credentials."
+        title="Manual balance fallback (optional)"
+        description="Prefer linking via Plaid above. Only add a manual balance below if testing offline without Plaid."
       >
         {accounts.length === 0 ? (
           <div className="mb-5 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">

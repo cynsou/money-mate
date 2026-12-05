@@ -34,6 +34,9 @@ export function SiteHeader() {
               <Link to="/dashboard" className={linkCls} activeProps={active}>
                 Ledger
               </Link>
+              <Link to="/banks" className={linkCls} activeProps={active}>
+                Bank Accounts
+              </Link>
               <Link to="/coach" className={linkCls} activeProps={active}>
                 Ask Coach
               </Link>
@@ -51,7 +54,7 @@ export function SiteHeader() {
                 search={{ mode: "signup" }}
                 className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
               >
-                Create account
+                Sign up &amp; link bank
               </Link>
             </>
           ) : (

@@ -160,24 +160,10 @@ function Dashboard() {
 
   return (
     <main id="main-content" className="mx-auto max-w-5xl px-5 pb-20 pt-6 sm:pt-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="truncate text-2xl font-extrabold text-foreground sm:text-3xl">
-            {effectiveAccount.name}&apos;s Ledger
-          </h1>
-          {isSampleBalance ? (
-            <Link
-              to="/settings"
-              className="inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            >
-              Using sample balance · Add your bank in Settings
-            </Link>
-          ) : (
-            <span className="inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-muted-foreground">
-              Balance from {accounts.length} saved account{accounts.length === 1 ? "" : "s"}
-            </span>
-          )}
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="truncate text-2xl font-extrabold text-foreground sm:text-3xl">
+          {effectiveAccount.name}&apos;s Ledger
+        </h1>
 
         {hasCustomEdits && (
           <button
@@ -189,6 +175,58 @@ function Dashboard() {
           </button>
         )}
       </div>
+
+      {/* PROMINENT PLAID BANK VERIFICATION / UPDATE BANNER */}
+      {isSampleBalance ? (
+        <section
+          aria-label="Connect your bank with Plaid"
+          className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/35 bg-card p-5"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <Landmark className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div className="min-w-0 text-sm">
+              <p className="font-bold text-foreground">
+                Showing sample ledger — verify your bank accounts with Plaid
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                Link your checking and savings accounts via Plaid Sandbox (using your demo test user
+                credentials) to load real or custom mock balances and transactions.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/banks"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            <Landmark className="size-4" />
+            Verify &amp; add bank with Plaid
+          </Link>
+        </section>
+      ) : (
+        <section
+          aria-label="Verified Plaid bank accounts"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3.5"
+        >
+          <div className="flex min-w-0 items-center gap-2.5 text-sm">
+            <Landmark className="size-4 shrink-0 text-primary" />
+            <p className="truncate text-foreground">
+              <strong>
+                {accounts.length} verified account{accounts.length === 1 ? "" : "s"}
+              </strong>{" "}
+              <span className="text-muted-foreground">
+                ({[...new Set(accounts.map((x) => x.bank_name))].join(", ")})
+              </span>
+            </p>
+          </div>
+          <Link
+            to="/banks"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-secondary px-3.5 py-2 text-xs font-semibold text-secondary-foreground transition-opacity hover:opacity-90"
+          >
+            <SlidersHorizontal className="size-3.5" />
+            Update or add accounts (Plaid)
+          </Link>
+        </section>
+      )}
 
       {/* SAFE TO SPEND HERO LEDGER CARD (SOLID SEMANTIC STATES) */}
       <section
@@ -908,15 +946,13 @@ function Dashboard() {
           className="md:col-span-2"
           action={
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={syncSandboxTransactions}
-                disabled={sandboxSynced}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+              <Link
+                to="/banks"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
               >
                 <Landmark className="size-3.5 text-primary" />
-                {sandboxSynced ? "Test bank imported" : "Import test bank activity"}
-              </button>
+                Plaid bank sync
+              </Link>
               <button
                 type="button"
                 aria-expanded={showTxForm}

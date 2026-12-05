@@ -163,7 +163,7 @@ export function createPlaidClient(config: PlaidConfig, fetchFn: typeof fetch = f
      */
     async syncTransactions(accessToken: string, cursor: string | null): Promise<SyncTransactionsResponse> {
       const body: Record<string, unknown> = { access_token: accessToken, count: 500 };
-      if (cursor) body.cursor = cursor;
+      if (cursor) body['cursor'] = cursor;
       return await post<SyncTransactionsResponse>('/transactions/sync', body);
     },
 

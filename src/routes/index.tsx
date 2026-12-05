@@ -31,21 +31,21 @@ const SAMPLE_DEDUCTIONS = [
 const WORKFLOW_STEPS = [
   {
     step: "01",
+    heading: "Verify your accounts with Plaid in seconds",
+    detail:
+      "Sign up and link your checking and savings accounts through Plaid Sandbox verification. Add or update more accounts on the same link anytime after logging in.",
+  },
+  {
+    step: "02",
     heading: "Subtract the next 14 days of bills automatically",
     detail:
       "Your bank app shows $557.40 even when $480 rent leaves tomorrow. MoneyMate holds back unpaid bills and recurring subscriptions so your spendable cushion is honest.",
   },
   {
-    step: "02",
+    step: "03",
     heading: "Ask before you tap your card",
     detail:
-      "Type or speak a plain-English check like “Can I afford an $18 pizza tonight?” The coach checks your remaining buffer and tells you what is left until payday.",
-  },
-  {
-    step: "03",
-    heading: "Spot low-balance days two weeks ahead",
-    detail:
-      "A 14-day cash-flow calendar marks paydays, bill due dates, and any day projected to dip below $50—without connecting bank passwords or building a spreadsheet.",
+      "Type or speak a plain-English check like “Can I afford an $18 pizza tonight?” The coach checks your remaining buffer and flags low-balance days two weeks ahead.",
   },
 ];
 
@@ -72,7 +72,7 @@ function Landing() {
               search={{ mode: "signup" }}
               className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Check what's safe to spend
+              Sign up &amp; connect bank with Plaid
             </Link>
             <Link
               to="/auth"
@@ -82,8 +82,8 @@ function Landing() {
             </Link>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Starts with a working student ledger—never asks for full account numbers or bank
-            credentials.
+            Uses Plaid bank verification (Sandbox demo credentials supported)—MoneyMate never sees
+            or stores your bank password.
           </p>
         </div>
 

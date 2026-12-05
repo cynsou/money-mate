@@ -391,7 +391,7 @@ export function planSync(pages: PlaidSyncPage[]): SyncPlan {
   return {
     upserts: [...latest.values()],
     removedIds: [...removed],
-    nextCursor: pages[pages.length - 1].next_cursor,
+    nextCursor: pages[pages.length - 1]?.next_cursor ?? '',
     counts,
   };
 }
