@@ -141,6 +141,9 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <SiteHeader />
       <Outlet />
+      <footer className="mx-auto max-w-5xl px-5 py-8 text-center text-xs text-muted-foreground">
+        Educational only, not financial advice. Always verify your bank balances before making spending decisions.
+      </footer>
     </QueryClientProvider>
   );
 }

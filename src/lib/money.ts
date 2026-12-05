@@ -1,9 +1,16 @@
 export type Bucket = "Rent" | "Food" | "Fun" | "Transport" | "Subscriptions" | "School";
 
+export type RiskColor = "green" | "yellow" | "red";
+export type RiskLevel = "healthy" | "caution" | "critical";
+
 export interface Bill {
+  id?: string;
   name: string;
   amount: number;
   dueInDays: number;
+  isPaid?: boolean;
+  isRecurring?: boolean;
+  category?: Bucket;
 }
 
 export interface Transaction {
@@ -12,9 +19,11 @@ export interface Transaction {
   amount: number;
   daysAgo: number;
   bucket: Bucket;
+  isRecurring?: boolean;
 }
 
 export interface Goal {
+  id?: string;
   name: string;
   saved: number;
   target: number;
@@ -33,16 +42,161 @@ export interface Account {
 export const BILL_WINDOW_DAYS = 14;
 export const LOW_BALANCE_THRESHOLD = 50;
 
+function toCents(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100);
+}
+
+function fromCents(c: number): number {
+  return Math.round(c) / 100;
+}
+
+function normKey(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 export function upcomingBills(bills: Bill[], windowDays = BILL_WINDOW_DAYS): Bill[] {
-  return bills
-    .filter((b) => b.dueInDays >= 0 && b.dueInDays <= windowDays)
+  return (bills ?? [])
+    .filter((b) => !b.isPaid && b.dueInDays >= 0 && b.dueInDays <= windowDays)
     .sort((a, b) => a.dueInDays - b.dueInDays);
 }
 
-/** Safe to Spend = balance minus bills due in the window. Can go negative. */
+/** Safe to Spend = balance minus unpaid bills due in the window. Can go negative. */
 export function safeToSpend(balance: number, bills: Bill[], windowDays = BILL_WINDOW_DAYS): number {
-  const due = upcomingBills(bills, windowDays).reduce((sum, b) => sum + b.amount, 0);
-  return Math.round((balance - due) * 100) / 100;
+  const dueCents = upcomingBills(bills, windowDays).reduce((sum, b) => sum + toCents(b.amount), 0);
+  return fromCents(toCents(balance) - dueCents);
+}
+
+export interface SubscriptionItem {
+  name: string;
+  monthlyAmount: number;
+  yearlyAmount: number;
+  source: "bill" | "transaction";
+}
+
+const KNOWN_SUB_MERCHANTS = /\b(spotify|netflix|hulu|apple|icloud|disney|youtube|prime|chegg|quizlet|chatgpt|gym|planet fitness)\b/i;
+
+/** Detects active recurring subscriptions from both bills and recent transactions (deduplicated). */
+export function detectSubscriptions(account: Account): {
+  items: SubscriptionItem[];
+  monthlyTotal: number;
+  yearlyTotal: number;
+} {
+  const seen = new Map<string, SubscriptionItem>();
+
+  for (const b of account.bills ?? []) {
+    if (b.category === "Subscriptions" || KNOWN_SUB_MERCHANTS.test(b.name)) {
+      const key = normKey(b.name);
+      if (!seen.has(key)) {
+        seen.set(key, {
+          name: b.name,
+          monthlyAmount: fromCents(toCents(b.amount)),
+          yearlyAmount: fromCents(toCents(b.amount) * 12),
+          source: "bill",
+        });
+      }
+    }
+  }
+
+  for (const t of account.transactions ?? []) {
+    if (t.bucket === "Subscriptions" || t.isRecurring || KNOWN_SUB_MERCHANTS.test(t.merchant)) {
+      const key = normKey(t.merchant);
+      if (!seen.has(key)) {
+        seen.set(key, {
+          name: t.merchant,
+          monthlyAmount: fromCents(toCents(t.amount)),
+          yearlyAmount: fromCents(toCents(t.amount) * 12),
+          source: "transaction",
+        });
+      }
+    }
+  }
+
+  const items = [...seen.values()].sort((a, b) => b.monthlyAmount - a.monthlyAmount);
+  const monthlyCents = items.reduce((s, i) => s + toCents(i.monthlyAmount), 0);
+  return {
+    items,
+    monthlyTotal: fromCents(monthlyCents),
+    yearlyTotal: fromCents(monthlyCents * 12),
+  };
+}
+
+export interface SafeToSpendSummary {
+  currentBalance: number;
+  unpaidBillsTotal: number;
+  recurringTotal: number;
+  totalReserved: number;
+  safeToSpend: number;
+  shortfall: number;
+  riskColor: RiskColor;
+  riskLevel: RiskLevel;
+  riskLabel: "Healthy" | "Caution" | "At Risk";
+  message: string;
+}
+
+/**
+ * Full Safe-To-Spend Engine combining Current Balance, Unpaid Bills, and Recurring Subscriptions
+ * with Green (>$100), Yellow ($0-$100), and Red (<$0) risk states.
+ */
+export function calculateSafeToSpendSummary(
+  account: Account,
+  options?: { balanceOverride?: number; includeRecurringTransactions?: boolean; windowDays?: number },
+): SafeToSpendSummary {
+  const windowDays = options?.windowDays ?? BILL_WINDOW_DAYS;
+  const currentBalanceCents = toCents(options?.balanceOverride ?? account.balance);
+
+  const dueBills = upcomingBills(account.bills, windowDays);
+  const unpaidBillsCents = dueBills.reduce((s, b) => s + Math.max(0, toCents(b.amount)), 0);
+
+  const billNames = new Set((account.bills ?? []).map((b) => normKey(b.name)));
+  let recurringCents = 0;
+
+  if (options?.includeRecurringTransactions !== false) {
+    for (const tx of account.transactions ?? []) {
+      if (!tx.isRecurring) continue;
+      if (billNames.has(normKey(tx.merchant))) continue;
+      recurringCents += Math.max(0, toCents(tx.amount));
+    }
+  }
+
+  const totalReservedCents = unpaidBillsCents + recurringCents;
+  const safeCents = currentBalanceCents - totalReservedCents;
+  const safeVal = fromCents(safeCents);
+
+  let riskColor: RiskColor;
+  let riskLevel: RiskLevel;
+  let riskLabel: SafeToSpendSummary["riskLabel"];
+  let message: string;
+
+  if (safeCents < 0) {
+    riskColor = "red";
+    riskLevel = "critical";
+    riskLabel = "At Risk";
+    message = `Upcoming obligations exceed your balance by ${money(Math.abs(safeVal))}. Hold off on extra spending until payday.`;
+  } else if (safeCents <= 10_000) {
+    riskColor = "yellow";
+    riskLevel = "caution";
+    riskLabel = "Caution";
+    message = `Tight cushion (${money(safeVal)} left after ${money(fromCents(totalReservedCents))} in upcoming obligations). Stick to essentials!`;
+  } else {
+    riskColor = "green";
+    riskLevel = "healthy";
+    riskLabel = "Healthy";
+    message = `Bills coming up (${money(fromCents(totalReservedCents))}) are covered with ${money(safeVal)} safe to spend.`;
+  }
+
+  return {
+    currentBalance: fromCents(currentBalanceCents),
+    unpaidBillsTotal: fromCents(unpaidBillsCents),
+    recurringTotal: fromCents(recurringCents),
+    totalReserved: fromCents(totalReservedCents),
+    safeToSpend: safeVal,
+    shortfall: safeCents < 0 ? Math.abs(safeVal) : 0,
+    riskColor,
+    riskLevel,
+    riskLabel,
+    message,
+  };
 }
 
 export interface Alert {
@@ -77,6 +231,120 @@ export function buildAlerts(account: Account, threshold = LOW_BALANCE_THRESHOLD)
   return alerts;
 }
 
+export interface ForecastEvent {
+  label: string;
+  amount: number;
+  kind: "income" | "bill" | "subscription";
+}
+
+export interface ForecastDay {
+  dayOffset: number;
+  dateLabel: string;
+  weekdayLabel: string;
+  events: ForecastEvent[];
+  projectedBalance: number;
+  status: "green" | "yellow" | "red" | "neutral";
+  riskReason?: string;
+}
+
+/**
+ * Generates a 14-day Money Forecast Calendar showing:
+ *   - Green events: Paychecks / expected deposits
+ *   - Yellow events: Bills & recurring subscriptions
+ *   - Red days: Low-balance (<$50) or overdraft (<$0) risk days with contributors
+ */
+export function buildForecastCalendar(
+  account: Account,
+  days = 14,
+  today = new Date(),
+): {
+  days: ForecastDay[];
+  lowestBalance: number;
+  lowestDayLabel: string;
+  riskDaysCount: number;
+} {
+  let runningCents = toCents(account.balance);
+  const biweeklyPayCents =
+    account.monthlyIncome > 0 ? toCents(Math.round((account.monthlyIncome / 2) * 100) / 100) : 0;
+
+  const calendarDays: ForecastDay[] = [];
+  const contributorsSoFar: string[] = [];
+  let lowestCents = runningCents;
+  let lowestDayLabel = "Today";
+  let riskDaysCount = 0;
+
+  for (let offset = 0; offset < days; offset++) {
+    const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+    const dateLabel = dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const weekdayLabel = dt.toLocaleDateString("en-US", { weekday: "short" });
+    const events: ForecastEvent[] = [];
+
+    // Scheduled biweekly paycheck on day 7 (e.g. campus / biweekly payday)
+    if (offset === 7 && biweeklyPayCents > 0) {
+      runningCents += biweeklyPayCents;
+      events.push({
+        label: "Paycheck",
+        amount: fromCents(biweeklyPayCents),
+        kind: "income",
+      });
+    }
+
+    // Unpaid bills landing on this offset
+    for (const b of account.bills ?? []) {
+      if (b.isPaid || b.dueInDays !== offset) continue;
+      const amtCents = Math.max(0, toCents(b.amount));
+      runningCents -= amtCents;
+      const isSub = b.category === "Subscriptions" || KNOWN_SUB_MERCHANTS.test(b.name);
+      events.push({
+        label: b.name,
+        amount: -fromCents(amtCents),
+        kind: isSub ? "subscription" : "bill",
+      });
+      contributorsSoFar.push(`${b.name} (${money(b.amount)})`);
+    }
+
+    const projectedBalance = fromCents(runningCents);
+    if (runningCents < lowestCents) {
+      lowestCents = runningCents;
+      lowestDayLabel = offset === 0 ? "Today" : dateLabel;
+    }
+
+    let status: ForecastDay["status"] = "neutral";
+    let riskReason: string | undefined;
+
+    if (runningCents < 0) {
+      status = "red";
+      riskDaysCount++;
+      riskReason = `Overdraft risk (${money(projectedBalance)}). Contributors: ${contributorsSoFar.slice(-3).join(", ") || "upcoming bills"}.`;
+    } else if (runningCents < toCents(LOW_BALANCE_THRESHOLD)) {
+      status = "red";
+      riskDaysCount++;
+      riskReason = `Low balance risk (${money(projectedBalance)} left). Contributors: ${contributorsSoFar.slice(-3).join(", ") || "upcoming bills"}.`;
+    } else if (events.some((e) => e.kind === "income")) {
+      status = "green";
+    } else if (events.length > 0) {
+      status = "yellow";
+    }
+
+    calendarDays.push({
+      dayOffset: offset,
+      dateLabel: offset === 0 ? "Today" : dateLabel,
+      weekdayLabel,
+      events,
+      projectedBalance,
+      status,
+      riskReason,
+    });
+  }
+
+  return {
+    days: calendarDays,
+    lowestBalance: fromCents(lowestCents),
+    lowestDayLabel,
+    riskDaysCount,
+  };
+}
+
 export function spendingByBucket(transactions: Transaction[], days = 7): { bucket: Bucket; total: number }[] {
   const totals = new Map<Bucket, number>();
   for (const t of transactions) {
@@ -106,15 +374,15 @@ export const demoAccount: Account = {
   balance: 557.4,
   monthlyIncome: 1400,
   bills: [
-    { name: "Rent", amount: 480, dueInDays: 1 },
-    { name: "Phone bill", amount: 45, dueInDays: 9 },
-    { name: "Spotify", amount: 5.99, dueInDays: 20 },
+    { id: "b1", name: "Rent", amount: 480, dueInDays: 1, isPaid: false, isRecurring: true, category: "Rent" },
+    { id: "b2", name: "Phone bill", amount: 45, dueInDays: 9, isPaid: false, isRecurring: true, category: "Rent" },
+    { id: "b3", name: "Spotify", amount: 5.99, dueInDays: 20, isPaid: false, isRecurring: true, category: "Subscriptions" },
   ],
   transactions: [
     { id: "t1", merchant: "Campus Coffee", amount: 5.75, daysAgo: 0, bucket: "Food" },
     { id: "t2", merchant: "Chipotle", amount: 12.4, daysAgo: 1, bucket: "Food" },
     { id: "t3", merchant: "Uber", amount: 14.2, daysAgo: 1, bucket: "Transport" },
-    { id: "t4", merchant: "Netflix", amount: 15.49, daysAgo: 2, bucket: "Subscriptions" },
+    { id: "t4", merchant: "Netflix", amount: 15.49, daysAgo: 2, bucket: "Subscriptions", isRecurring: true },
     { id: "t5", merchant: "AMC Theaters", amount: 18.0, daysAgo: 3, bucket: "Fun" },
     { id: "t6", merchant: "Trader Joe's", amount: 42.18, daysAgo: 4, bucket: "Food" },
     { id: "t7", merchant: "Campus Bookstore", amount: 34.99, daysAgo: 5, bucket: "School" },
@@ -123,13 +391,14 @@ export const demoAccount: Account = {
     { id: "t10", merchant: "Steam", amount: 19.99, daysAgo: 9, bucket: "Fun" },
   ],
   goals: [
-    { name: "Rainy Day Fund", saved: 185, target: 300 },
-    { name: "Spring Break", saved: 60, target: 250 },
+    { id: "g1", name: "Rainy Day Fund", saved: 185, target: 300 },
+    { id: "g2", name: "Spring Break", saved: 60, target: 250 },
   ],
 };
 
 /** Plain-text summary of the account, given to the AI coach as context. */
 export function accountContext(a: Account): string {
+  const sts = calculateSafeToSpendSummary(a);
   const bills = upcomingBills(a.bills)
     .map((b) => `${b.name} ${money(b.amount)} due in ${b.dueInDays} day(s)`)
     .join("; ");
@@ -137,16 +406,26 @@ export function accountContext(a: Account): string {
     .map((s) => `${s.bucket} ${money(s.total)}`)
     .join("; ");
   const tx = a.transactions
+    .slice(0, 15)
     .map((t) => `${t.merchant} ${money(t.amount)} (${t.bucket}, ${t.daysAgo} day(s) ago)`)
     .join("; ");
   const goals = a.goals.map((g) => `${g.name}: ${money(g.saved)} of ${money(g.target)}`).join("; ");
+  const subs = detectSubscriptions(a);
+  const subsText = subs.items.length
+    ? `${subs.items.map((s) => `${s.name} ${money(s.monthlyAmount)}/mo`).join(", ")} (Total: ${money(subs.monthlyTotal)}/mo, ${money(subs.yearlyTotal)}/yr)`
+    : "none detected";
+  const starter = starterBudget(a.monthlyIncome);
+
   return [
     `Bank balance: ${money(a.balance)}`,
     `Bills due in next ${BILL_WINDOW_DAYS} days: ${bills || "none"}`,
-    `Safe to Spend (balance minus those bills): ${money(safeToSpend(a.balance, a.bills))}`,
-    `Spending last 7 days by bucket: ${week}`,
-    `Recent transactions: ${tx}`,
-    `Savings goals: ${goals}`,
+    `Recurring subscriptions not yet billed: ${money(sts.recurringTotal)}`,
+    `Safe to Spend: ${money(sts.safeToSpend)} (Risk state: ${sts.riskColor.toUpperCase()} - ${sts.riskLabel})`,
+    `Monthly income: ${money(a.monthlyIncome)} (50/30/20 starter budget: Needs ${money(starter.needs)}, Wants ${money(starter.wants)}, Savings ${money(starter.savings)})`,
+    `Spending last 7 days by bucket: ${week || "none"}`,
+    `Active subscriptions: ${subsText}`,
+    `Recent transactions: ${tx || "none"}`,
+    `Savings goals: ${goals || "none"}`,
   ].join("\n");
 }
 
