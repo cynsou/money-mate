@@ -30,14 +30,19 @@ function readStoredLedger(userId?: string | null): StoredLedgerData | null {
     const raw = window.localStorage.getItem(getStorageKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredLedgerData>;
-    if (!Array.isArray(parsed.bills) || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.goals)) {
+    if (
+      !Array.isArray(parsed.bills) ||
+      !Array.isArray(parsed.transactions) ||
+      !Array.isArray(parsed.goals)
+    ) {
       return null;
     }
     return {
       bills: parsed.bills,
       transactions: parsed.transactions,
       goals: parsed.goals,
-      monthlyIncome: typeof parsed.monthlyIncome === "number" ? parsed.monthlyIncome : demoAccount.monthlyIncome,
+      monthlyIncome:
+        typeof parsed.monthlyIncome === "number" ? parsed.monthlyIncome : demoAccount.monthlyIncome,
       sandboxSynced: Boolean(parsed.sandboxSynced),
     };
   } catch {
@@ -57,20 +62,53 @@ function writeStoredLedger(userId: string | null | undefined, next: StoredLedger
 
 const SANDBOX_BANK_TRANSACTIONS: Transaction[] = [
   { id: "plaid-sbx-1", merchant: "Starbucks Campus Ctr", amount: 6.45, daysAgo: 0, bucket: "Food" },
-  { id: "plaid-sbx-2", merchant: "Spotify Student", amount: 5.99, daysAgo: 1, bucket: "Subscriptions", isRecurring: true },
-  { id: "plaid-sbx-3", merchant: "Apple iCloud 200GB", amount: 2.99, daysAgo: 2, bucket: "Subscriptions", isRecurring: true },
+  {
+    id: "plaid-sbx-2",
+    merchant: "Spotify Student",
+    amount: 5.99,
+    daysAgo: 1,
+    bucket: "Subscriptions",
+    isRecurring: true,
+  },
+  {
+    id: "plaid-sbx-3",
+    merchant: "Apple iCloud 200GB",
+    amount: 2.99,
+    daysAgo: 2,
+    bucket: "Subscriptions",
+    isRecurring: true,
+  },
   { id: "plaid-sbx-4", merchant: "Target Groceries", amount: 36.8, daysAgo: 2, bucket: "Food" },
-  { id: "plaid-sbx-5", merchant: "Campus Shuttle Pass", amount: 18.0, daysAgo: 3, bucket: "Transport" },
-  { id: "plaid-sbx-6", merchant: "Chegg Study Pack", amount: 15.95, daysAgo: 4, bucket: "School", isRecurring: true },
+  {
+    id: "plaid-sbx-5",
+    merchant: "Campus Shuttle Pass",
+    amount: 18.0,
+    daysAgo: 3,
+    bucket: "Transport",
+  },
+  {
+    id: "plaid-sbx-6",
+    merchant: "Chegg Study Pack",
+    amount: 15.95,
+    daysAgo: 4,
+    bucket: "School",
+    isRecurring: true,
+  },
 ];
 
 /** Auto-categorizes a merchant description into one of MoneyMate's student buckets. */
 export function autoBucketMerchant(merchant: string): Bucket {
   const m = merchant.toLowerCase();
-  if (/\b(rent|apartment|dorm|lease|electric|wifi|internet|phone|utility|utilities)\b/.test(m)) return "Rent";
-  if (/\b(spotify|netflix|hulu|apple|icloud|disney|youtube|prime|quizlet|chatgpt|subscription)\b/.test(m))
+  if (/\b(rent|apartment|dorm|lease|electric|wifi|internet|phone|utility|utilities)\b/.test(m))
+    return "Rent";
+  if (
+    /\b(spotify|netflix|hulu|apple|icloud|disney|youtube|prime|quizlet|chatgpt|subscription)\b/.test(
+      m,
+    )
+  )
     return "Subscriptions";
-  if (/\b(uber|lyft|bus|metro|gas|shell|chevron|parking|shuttle|train)\b/.test(m)) return "Transport";
+  if (/\b(uber|lyft|bus|metro|gas|shell|chevron|parking|shuttle|train)\b/.test(m))
+    return "Transport";
   if (/\b(book|bookstore|tuition|chegg|lab|course|print|school|campus)\b/.test(m)) return "School";
   if (/\b(movie|amc|cinema|concert|ticket|game|steam|bowling|bar|club)\b/.test(m)) return "Fun";
   return "Food";
@@ -85,10 +123,7 @@ export function useUserLedger(
   savedBalances: number[],
   displayName: string,
 ) {
-  const base = useMemo(
-    () => accountFor(savedBalances, displayName),
-    [savedBalances, displayName],
-  );
+  const base = useMemo(() => accountFor(savedBalances, displayName), [savedBalances, displayName]);
 
   const [ledger, setLedger] = useState<StoredLedgerData>(() => {
     const existing = readStoredLedger(userId);
@@ -103,7 +138,9 @@ export function useUserLedger(
     );
   });
 
-  const [hasCustomEdits, setHasCustomEdits] = useState<boolean>(() => Boolean(readStoredLedger(userId)));
+  const [hasCustomEdits, setHasCustomEdits] = useState<boolean>(() =>
+    Boolean(readStoredLedger(userId)),
+  );
 
   useEffect(() => {
     const sync = () => {
@@ -145,7 +182,13 @@ export function useUserLedger(
   );
 
   const addBill = useCallback(
-    (bill: { name: string; amount: number; dueInDays: number; isRecurring?: boolean; category?: Bucket }) => {
+    (bill: {
+      name: string;
+      amount: number;
+      dueInDays: number;
+      isRecurring?: boolean;
+      category?: Bucket;
+    }) => {
       updateLedger((prev) => ({
         ...prev,
         bills: [
@@ -232,6 +275,31 @@ export function useUserLedger(
     });
   }, [updateLedger]);
 
+  /**
+   * Applies real Plaid-synced transactions for the signed-in user:
+   * replaces initial starter sample rows (`t1`..`t10`) so a Plaid demo user's own mock data
+   * shows cleanly, while keeping any manual `tx-*` entries added by the user.
+   */
+  const applyPlaidTransactions = useCallback(
+    (incoming: Transaction[]) => {
+      if (incoming.length === 0) return;
+      const demoIds = new Set(demoAccount.transactions.map((t) => t.id));
+      updateLedger((prev) => {
+        const incomingById = new Map(incoming.map((t) => [t.id, t]));
+        const preservedManual = prev.transactions.filter(
+          (t) => !demoIds.has(t.id) && !incomingById.has(t.id) && !t.id.startsWith("plaid-sbx-"),
+        );
+        const merged = [...incoming, ...preservedManual].sort((a, b) => a.daysAgo - b.daysAgo);
+        return {
+          ...prev,
+          transactions: merged,
+          sandboxSynced: true,
+        };
+      });
+    },
+    [updateLedger],
+  );
+
   const addGoal = useCallback(
     (goal: { name: string; target: number; saved?: number }) => {
       updateLedger((prev) => ({
@@ -304,6 +372,7 @@ export function useUserLedger(
     addTransaction,
     deleteTransaction,
     syncSandboxTransactions,
+    applyPlaidTransactions,
     addGoal,
     contributeToGoal,
     deleteGoal,

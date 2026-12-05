@@ -17,6 +17,13 @@ import {
   NO_UI_SLOP_SKILL,
 } from "../ai-coach/skills";
 import { buildLocalCoachFallback } from "../lib/coach.server";
+import {
+  buildLinkTokenRequestBody,
+  convertPlaidTransactionsForLedger,
+  sealPlaidItem,
+  toSupabaseBankAccountInputs,
+  unsealPlaidItem,
+} from "../lib/plaid.server";
 
 describe("safe to spend", () => {
   it("$500 balance with $480 rent due tomorrow leaves $20", () => {
@@ -124,5 +131,100 @@ describe("AI coach no-ui-slop skill integration", () => {
     const skillReply = buildLocalCoachFallback(demoAccount, "Tell me about the No UI slop skill");
     expect(skillReply).toContain("390px");
     expect(skillReply).toContain("1440px");
+  });
+});
+
+describe("Plaid verification, same-link update mode, and mock transaction sync", () => {
+  it("seals and unseals Plaid item tokens bound to a single userId", async () => {
+    const sealed = await sealPlaidItem("sandbox-secret-test", {
+      userId: "user-123",
+      itemId: "item-abc",
+      accessToken: "access-sandbox-xyz",
+      institutionName: "First Platypus Bank",
+    });
+    expect(sealed).not.toContain("access-sandbox-xyz");
+
+    const opened = await unsealPlaidItem("sandbox-secret-test", "user-123", sealed);
+    expect(opened.accessToken).toBe("access-sandbox-xyz");
+    expect(opened.institutionName).toBe("First Platypus Bank");
+
+    await expect(unsealPlaidItem("sandbox-secret-test", "other-user", sealed)).rejects.toThrow();
+  });
+
+  it("builds connect vs same-link account_selection_enabled update payloads", () => {
+    const connectBody = buildLinkTokenRequestBody({ clientUserId: "u1" });
+    expect(connectBody["products"]).toEqual(["transactions"]);
+    expect(connectBody["access_token"]).toBeUndefined();
+
+    const updateBody = buildLinkTokenRequestBody({
+      clientUserId: "u1",
+      accessToken: "access-sandbox-1",
+    });
+    expect(updateBody["access_token"]).toBe("access-sandbox-1");
+    expect(updateBody["update"]).toEqual({ account_selection_enabled: true });
+    expect(updateBody["products"]).toBeUndefined();
+  });
+
+  it("maps Plaid Sandbox depository accounts and mock transactions into student buckets", () => {
+    const accounts = toSupabaseBankAccountInputs("First Platypus Bank", [
+      {
+        account_id: "acc-chk",
+        name: "Plaid Checking",
+        official_name: null,
+        mask: "0000",
+        type: "depository",
+        subtype: "checking",
+        balances: { available: 620.5, current: 640.5, iso_currency_code: "USD" },
+      },
+      {
+        account_id: "acc-sav",
+        name: "Plaid Savings",
+        official_name: null,
+        mask: "1111",
+        type: "depository",
+        subtype: "savings",
+        balances: { available: 1200, current: 1200, iso_currency_code: "USD" },
+      },
+    ]);
+    expect(accounts).toHaveLength(2);
+    expect(accounts[0]?.account_type).toBe("checking");
+    expect(accounts[1]?.account_type).toBe("savings");
+
+    const ledgerTxs = convertPlaidTransactionsForLedger(
+      [
+        {
+          transaction_id: "tx-rent",
+          account_id: "acc-chk",
+          amount: 480,
+          date: "2026-12-04",
+          name: "MAPLE APARTMENTS RENT",
+          merchant_name: "Maple Apartments",
+          pending: false,
+          personal_finance_category: {
+            primary: "RENT_AND_UTILITIES",
+            detailed: "RENT_AND_UTILITIES_RENT",
+          },
+        },
+        {
+          transaction_id: "tx-sub",
+          account_id: "acc-chk",
+          amount: 10.99,
+          date: "2026-12-03",
+          name: "SPOTIFY USA",
+          merchant_name: "Spotify",
+          pending: false,
+          personal_finance_category: {
+            primary: "ENTERTAINMENT",
+            detailed: "ENTERTAINMENT_MUSIC_AND_AUDIO",
+          },
+        },
+      ],
+      new Set(["acc-chk", "acc-sav"]),
+      new Date("2026-12-05T12:00:00Z"),
+    );
+    expect(ledgerTxs).toHaveLength(2);
+    expect(ledgerTxs[0]?.bucket).toBe("Rent");
+    expect(ledgerTxs[1]?.bucket).toBe("Subscriptions");
+    expect(ledgerTxs[1]?.isRecurring).toBe(true);
   });
 });

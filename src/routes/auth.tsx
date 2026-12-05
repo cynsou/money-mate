@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
+import { Landmark } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { GoogleIcon } from "../components/GoogleIcon";
@@ -19,12 +19,15 @@ export const Route = createFileRoute("/auth")({
   },
   head: () => ({
     meta: [
-      { title: "Log in — MoneyMate" },
-      { name: "description", content: "Log in or create your MoneyMate student ledger account." },
-      { property: "og:title", content: "Log in — MoneyMate" },
+      { title: "Sign up or Log in — MoneyMate" },
+      {
+        name: "description",
+        content: "Create your MoneyMate account and verify your bank accounts via Plaid.",
+      },
+      { property: "og:title", content: "Sign up or Log in — MoneyMate" },
       {
         property: "og:description",
-        content: "Log in or create your MoneyMate student ledger account.",
+        content: "Create your MoneyMate account and verify your bank accounts via Plaid.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -68,13 +71,18 @@ function AuthPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin + "/dashboard",
+            emailRedirectTo: `${window.location.origin}/banks?onboarding=1`,
             data: { display_name: name.trim() },
           },
         });
         if (error) throw error;
-        if (data.session) navigate({ to: "/dashboard", replace: true });
-        else setNotice("Check your inbox to confirm your email address, then log in.");
+        if (data.session) {
+          navigate({ to: "/banks", search: { onboarding: true }, replace: true });
+        } else {
+          setNotice(
+            "Check your inbox to confirm your email—the confirmation link takes you straight to Step 2: Plaid bank verification.",
+          );
+        }
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
@@ -93,41 +101,69 @@ function AuthPage() {
     }
   }
 
-  async function social(provider: "google" | "lovable") {
+  async function social(provider: "google") {
     setError(null);
     setNotice(null);
-    const result = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: window.location.origin,
-    });
+    const redirectUri =
+      mode === "signup" ? `${window.location.origin}/banks?onboarding=1` : window.location.origin;
+    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: redirectUri });
     if (result.error) {
-      setError(
-        `Couldn't sign in with ${provider === "google" ? "Google" : "Lovable"}. Try again or use email below.`,
-      );
+      setError("Couldn't sign in with Google. Try again or use email below.");
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/dashboard", replace: true });
+    if (mode === "signup") {
+      navigate({ to: "/banks", search: { onboarding: true }, replace: true });
+    } else {
+      navigate({ to: "/dashboard", replace: true });
+    }
   }
 
   const title =
     mode === "signin"
       ? "Log in to MoneyMate"
       : mode === "signup"
-        ? "Create your student account"
+        ? "Create your account"
         : "Reset your password";
 
   const subtitle =
     mode === "signin"
-      ? "Open your Safe to Spend ledger and upcoming bills."
+      ? "Open your Safe to Spend ledger or update your connected Plaid bank accounts."
       : mode === "signup"
-        ? "Start with a sample campus ledger or add your checking balance in seconds."
+        ? "Create your MoneyMate login first—on the next step you'll connect your bank accounts through Plaid."
         : "Enter your account email and we'll send a link to choose a new password.";
 
   return (
     <main id="main-content" className="mx-auto max-w-md px-5 py-10 sm:py-14">
       <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+        {mode === "signup" && (
+          <ol
+            aria-label="Account setup progress"
+            className="mb-5 flex flex-wrap items-center gap-2 border-b border-border pb-4 text-xs font-semibold"
+          >
+            <li className="rounded-lg bg-primary px-2.5 py-1 text-primary-foreground">
+              1. Create login
+            </li>
+            <li aria-hidden="true" className="text-muted-foreground">
+              →
+            </li>
+            <li className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1 text-muted-foreground">
+              <Landmark className="size-3.5 text-primary" />
+              2. Verify bank via Plaid
+            </li>
+          </ol>
+        )}
+
         <h1 className="text-3xl font-extrabold text-foreground">{title}</h1>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+
+        {mode === "signup" && (
+          <div className="mt-4 rounded-xl border border-border bg-secondary/60 p-3.5 text-xs leading-relaxed text-secondary-foreground">
+            <strong className="font-semibold">Demo &amp; Plaid Sandbox ready:</strong> Sign up with
+            any student or demo email below. Right after sign-up, Plaid Link opens so you can enter
+            your fake demo user&apos;s bank credentials and load its mock accounts and transactions.
+          </div>
+        )}
 
         {mode !== "forgot" && (
           <div className="mt-6 space-y-2.5">
@@ -139,15 +175,6 @@ function AuthPage() {
             >
               <GoogleIcon />
               Continue with Google
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => social("lovable")}
-              className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-60"
-            >
-              <LovableMark className="size-[18px]" />
-              Continue with Lovable
             </button>
             <div className="flex items-center gap-3 py-1.5 text-xs font-medium text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
@@ -169,7 +196,7 @@ function AuthPage() {
               <input
                 id="auth-display-name"
                 className={inputCls}
-                placeholder="e.g. Jordan"
+                placeholder="e.g. Maya"
                 autoComplete="given-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -190,7 +217,7 @@ function AuthPage() {
               type="email"
               required
               autoComplete="email"
-              placeholder="you@university.edu"
+              placeholder="demo@university.edu"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -255,7 +282,7 @@ function AuthPage() {
               : mode === "signin"
                 ? "Log in to ledger"
                 : mode === "signup"
-                  ? "Create student account"
+                  ? "Create login & continue to Plaid"
                   : "Email password reset link"}
           </button>
         </form>
@@ -276,7 +303,7 @@ function AuthPage() {
                 onClick={() => switchMode("signup")}
               >
                 New to MoneyMate?{" "}
-                <span className="font-semibold text-primary">Create an account</span>
+                <span className="font-semibold text-primary">Sign up &amp; connect bank</span>
               </button>
             </>
           )}
