@@ -34,4 +34,5 @@ use the editor.
 - Balance comes from the user's saved `bank_accounts` (sum) via `accountFor`; bills, purchases and goals are still sample data from `demoAccount`; why: no bank sync yet.
 - Signed-in pages live under `src/routes/_authenticated/` (dashboard, coach, settings); `/` is the public landing page and `/auth` the sign-in page; why: one auth gate.
 - Bank accounts store only bank name, nickname, type, last 4 digits and balance, never full account numbers or credentials; why: safety.
-- AI coach calls go through `src/lib/coach.server.ts` using the Lovable AI Gateway Responses stream, read to the end server-side; why: keeps prompts and keys on the server.
+- AI coach calls go through `src/lib/coach.server.ts` using the Lovable AI Gateway Responses stream, read to the end server-side, with the `no-ui-slop` skill wired via `src/ai-coach/skills.ts`; why: keeps prompts, skills, and keys on the server.
+- UI & copy must follow `.agents/skills/no-ui-slop/SKILL.md` and `DESIGN.md`: use semantic `oklch` tokens from `src/styles.css`, avoid decorative gradients/glow/blobs, avoid cookie-cutter icon-title-sentence card grids and emoji icons, label every input, maintain >= 4.5:1 contrast, visible keyboard focus, >= 44px touch targets, and design empty/loading/error-recovery states.

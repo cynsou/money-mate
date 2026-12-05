@@ -4,13 +4,13 @@ export type RiskColor = "green" | "yellow" | "red";
 export type RiskLevel = "healthy" | "caution" | "critical";
 
 export interface Bill {
-  id?: string;
+  id?: string | undefined;
   name: string;
   amount: number;
   dueInDays: number;
-  isPaid?: boolean;
-  isRecurring?: boolean;
-  category?: Bucket;
+  isPaid?: boolean | undefined;
+  isRecurring?: boolean | undefined;
+  category?: Bucket | undefined;
 }
 
 export interface Transaction {
@@ -19,11 +19,11 @@ export interface Transaction {
   amount: number;
   daysAgo: number;
   bucket: Bucket;
-  isRecurring?: boolean;
+  isRecurring?: boolean | undefined;
 }
 
 export interface Goal {
-  id?: string;
+  id?: string | undefined;
   name: string;
   saved: number;
   target: number;
@@ -244,7 +244,7 @@ export interface ForecastDay {
   events: ForecastEvent[];
   projectedBalance: number;
   status: "green" | "yellow" | "red" | "neutral";
-  riskReason?: string;
+  riskReason?: string | undefined;
 }
 
 /**

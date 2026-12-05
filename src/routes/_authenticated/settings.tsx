@@ -3,8 +3,10 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { useState } from "react";
 import { Landmark, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { BankConnectionPanel } from "@/features/plaid";
 import { bankAccountsQuery, profileQuery } from "../../lib/accounts";
 import { money } from "../../lib/money";
+import { useUserLedger } from "../../lib/userLedger";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   loader: ({ context }) =>
@@ -15,9 +17,15 @@ export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
       { title: "Settings — MoneyMate" },
-      { name: "description", content: "Manage your profile, password and bank accounts." },
+      {
+        name: "description",
+        content: "Manage your checking balances, display name, and account security.",
+      },
       { property: "og:title", content: "Settings — MoneyMate" },
-      { property: "og:description", content: "Manage your profile, password and bank accounts." },
+      {
+        property: "og:description",
+        content: "Manage your checking balances, display name, and account security.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex" },
@@ -26,14 +34,25 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: Settings,
 });
 
-const field = "w-full rounded-xl border border-input bg-background px-4 py-2.5 outline-hidden focus:ring-2 focus:ring-ring";
-const primaryBtn = "rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60";
+const fieldCls =
+  "min-h-11 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground transition-colors placeholder:text-muted-foreground/75";
+const primaryBtnCls =
+  "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60";
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="rounded-3xl border border-border bg-card p-6">
-      <h2 className="mb-4 text-xl font-bold">{title}</h2>
-      {children}
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="text-xl font-bold text-foreground">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      <div className="mt-4">{children}</div>
     </section>
   );
 }
@@ -43,16 +62,33 @@ function Settings() {
   const navigate = useNavigate();
   const { data: profile } = useSuspenseQuery(profileQuery);
   const { data: accounts } = useSuspenseQuery(bankAccountsQuery);
+  const { sandboxSynced, syncSandboxTransactions } = useUserLedger(
+    profile?.id,
+    accounts.map((x) => x.balance),
+    profile?.displayName ?? "",
+  );
 
   // Profile
   const [name, setName] = useState(profile?.displayName ?? "");
+  const [nameMsg, setNameMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const saveName = useMutation({
     mutationFn: async () => {
       if (!profile) return;
-      const { error } = await supabase.from("profiles").upsert({ id: profile.id, display_name: name.trim() });
+      const { error } = await supabase
+        .from("profiles")
+        .upsert({ id: profile.id, display_name: name.trim() });
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: profileQuery.queryKey }),
+    onSuccess: () => {
+      setNameMsg({ ok: true, text: "Display name saved." });
+      qc.invalidateQueries({ queryKey: profileQuery.queryKey });
+    },
+    onError: (e) => {
+      setNameMsg({
+        ok: false,
+        text: e instanceof Error ? e.message : "Couldn't save your display name. Try again.",
+      });
+    },
   });
 
   // Password
@@ -61,7 +97,10 @@ function Settings() {
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const changePw = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.auth.updateUser({ password: next, current_password: current });
+      const { error } = await supabase.auth.updateUser({
+        password: next,
+        current_password: current,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -69,8 +108,10 @@ function Settings() {
       setNext("");
       setPwMsg({ ok: true, text: "Password updated." });
     },
-    onError: (e) => setPwMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't update password." }),
+    onError: (e) =>
+      setPwMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't update password." }),
   });
+
   const sendReset = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.auth.resetPasswordForEmail(profile?.email ?? "", {
@@ -78,8 +119,9 @@ function Settings() {
       });
       if (error) throw error;
     },
-    onSuccess: () => setPwMsg({ ok: true, text: `Reset link sent to ${profile?.email}.` }),
-    onError: (e) => setPwMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't send the link." }),
+    onSuccess: () => setPwMsg({ ok: true, text: `Password reset link sent to ${profile?.email}.` }),
+    onError: (e) =>
+      setPwMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't send reset email." }),
   });
 
   // Bank accounts
@@ -88,8 +130,11 @@ function Settings() {
   const [type, setType] = useState<"checking" | "savings">("checking");
   const [last4, setLast4] = useState("");
   const [balance, setBalance] = useState("");
+  const [acctError, setAcctError] = useState<string | null>(null);
+
   const addAccount = useMutation({
     mutationFn: async () => {
+      setAcctError(null);
       const { error } = await supabase.from("bank_accounts").insert({
         bank_name: bank.trim(),
         nickname: nickname.trim(),
@@ -106,13 +151,21 @@ function Settings() {
       setBalance("");
       qc.invalidateQueries({ queryKey: bankAccountsQuery.queryKey });
     },
+    onError: (e) => {
+      setAcctError(e instanceof Error ? e.message : "Couldn't save that bank account. Try again.");
+    },
   });
+
   const removeAccount = useMutation({
     mutationFn: async (id: string) => {
+      setAcctError(null);
       const { error } = await supabase.from("bank_accounts").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: bankAccountsQuery.queryKey }),
+    onError: (e) => {
+      setAcctError(e instanceof Error ? e.message : "Couldn't remove that account. Try again.");
+    },
   });
 
   async function signOut() {
@@ -123,29 +176,58 @@ function Settings() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-5 pb-20">
-      <h1 className="text-4xl font-extrabold">Settings</h1>
+    <main id="main-content" className="mx-auto max-w-2xl space-y-6 px-5 pb-20 pt-6 sm:pt-8">
+      <div>
+        <h1 className="text-3xl font-extrabold text-foreground sm:text-4xl">Settings</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          Connect a Plaid Sandbox bank, manage manual balances, or update your profile and password.
+        </p>
+      </div>
 
-      <Section title="Bank accounts">
+      <BankConnectionPanel
+        supabase={supabase}
+        onTransactionsChanged={() => {
+          void qc.invalidateQueries({ queryKey: bankAccountsQuery.queryKey });
+        }}
+        onFallbackSandboxSync={syncSandboxTransactions}
+        sandboxSynced={sandboxSynced}
+      />
+
+      <Section
+        title="Bank balances"
+        description="Safe to Spend sums the balances below. Store only nicknames and optional last 4 digits—never full account numbers or credentials."
+      >
         {accounts.length === 0 ? (
-          <p className="mb-4 text-muted-foreground">No accounts yet. Add one and your Safe to Spend uses its balance.</p>
+          <div className="mb-5 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+            No bank balances saved yet. Your ledger is currently showing sample checking data until
+            you add an account below.
+          </div>
         ) : (
           <ul className="mb-5 divide-y divide-border">
             {accounts.map((a) => (
-              <li key={a.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 py-3">
+              <li
+                key={a.id}
+                className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5"
+              >
                 <Landmark className="size-5 text-primary" />
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{a.nickname || a.bank_name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {a.bank_name} · {a.account_type}
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {a.nickname || a.bank_name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {a.bank_name} · {a.account_type === "savings" ? "Savings" : "Checking"}
                     {a.last4 && ` · ••${a.last4}`}
                   </p>
                 </div>
-                <span className="font-semibold">{money(a.balance)}</span>
+                <span className="text-sm font-semibold tabular-nums text-foreground">
+                  {money(a.balance)}
+                </span>
                 <button
+                  type="button"
+                  disabled={removeAccount.isPending}
                   onClick={() => removeAccount.mutate(a.id)}
                   aria-label={`Remove ${a.nickname || a.bank_name}`}
-                  className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-destructive"
+                  className="grid size-11 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-destructive disabled:opacity-50"
                 >
                   <Trash2 className="size-4" />
                 </button>
@@ -153,44 +235,119 @@ function Settings() {
             ))}
           </ul>
         )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
             addAccount.mutate();
           }}
-          className="grid gap-3 sm:grid-cols-2"
+          className="grid gap-4 sm:grid-cols-2"
         >
-          <input className={field} required placeholder="Bank name (e.g. Chase)" aria-label="Bank name" value={bank} onChange={(e) => setBank(e.target.value)} />
-          <input className={field} placeholder="Nickname (optional)" aria-label="Nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} />
-          <select className={field} aria-label="Account type" value={type} onChange={(e) => setType(e.target.value === "savings" ? "savings" : "checking")}>
-            <option value="checking">Checking</option>
-            <option value="savings">Savings</option>
-          </select>
-          <input
-            className={field}
-            inputMode="numeric"
-            placeholder="Last 4 digits (optional)"
-            aria-label="Last 4 digits"
-            value={last4}
-            onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-          />
-          <input
-            className={field}
-            required
-            type="number"
-            step="0.01"
-            placeholder="Current balance ($)"
-            aria-label="Current balance"
-            value={balance}
-            onChange={(e) => setBalance(e.target.value)}
-          />
-          <button type="submit" disabled={addAccount.isPending} className={primaryBtn}>
-            {addAccount.isPending ? "Adding…" : "Add bank account"}
-          </button>
-          {addAccount.error && <p className="text-sm text-destructive sm:col-span-2">Couldn't add that account. Try again.</p>}
-          <p className="text-xs text-muted-foreground sm:col-span-2">
-            We only keep the last 4 digits. Never enter your full account number or bank password.
-          </p>
+          <div>
+            <label
+              htmlFor="acct-bank-name"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Bank or credit union
+            </label>
+            <input
+              id="acct-bank-name"
+              className={fieldCls}
+              required
+              placeholder="e.g. Chase"
+              value={bank}
+              onChange={(e) => setBank(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="acct-nickname"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Nickname (optional)
+            </label>
+            <input
+              id="acct-nickname"
+              className={fieldCls}
+              placeholder="e.g. Campus Checking"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="acct-type"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Account type
+            </label>
+            <select
+              id="acct-type"
+              className={fieldCls}
+              value={type}
+              onChange={(e) => setType(e.target.value === "savings" ? "savings" : "checking")}
+            >
+              <option value="checking">Checking</option>
+              <option value="savings">Savings</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="acct-last4"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Last 4 digits (optional)
+            </label>
+            <input
+              id="acct-last4"
+              className={fieldCls}
+              inputMode="numeric"
+              placeholder="1234"
+              value={last4}
+              onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="acct-balance"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Current balance ($)
+            </label>
+            <input
+              id="acct-balance"
+              className={fieldCls}
+              required
+              type="number"
+              step="0.01"
+              placeholder="550.00"
+              value={balance}
+              onChange={(e) => setBalance(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={addAccount.isPending}
+              className={`${primaryBtnCls} w-full`}
+            >
+              {addAccount.isPending ? "Saving balance…" : "Add bank balance"}
+            </button>
+          </div>
+
+          {acctError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/30 bg-status-risk-subtle p-3.5 text-sm font-medium text-status-risk-subtle-foreground sm:col-span-2"
+            >
+              {acctError}
+            </div>
+          )}
         </form>
       </Section>
 
@@ -198,16 +355,46 @@ function Settings() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            setNameMsg(null);
             saveName.mutate();
           }}
-          className="flex flex-col gap-3 sm:flex-row"
+          className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
         >
-          <input className={field} placeholder="Display name" aria-label="Display name" value={name} onChange={(e) => setName(e.target.value)} />
-          <button type="submit" disabled={saveName.isPending} className={primaryBtn}>
-            {saveName.isSuccess ? "Saved" : "Save"}
+          <div>
+            <label
+              htmlFor="profile-display-name"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Display name
+            </label>
+            <input
+              id="profile-display-name"
+              className={fieldCls}
+              placeholder="e.g. Jordan"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameMsg) setNameMsg(null);
+              }}
+            />
+          </div>
+          <button type="submit" disabled={saveName.isPending} className={primaryBtnCls}>
+            {saveName.isPending ? "Saving…" : "Save display name"}
           </button>
         </form>
-        <p className="mt-2 text-sm text-muted-foreground">Signed in as {profile?.email}</p>
+
+        {nameMsg && (
+          <p
+            role={nameMsg.ok ? "status" : "alert"}
+            className={`mt-3 text-sm font-medium ${nameMsg.ok ? "text-primary" : "text-destructive"}`}
+          >
+            {nameMsg.text}
+          </p>
+        )}
+
+        <p className="mt-3 text-xs text-muted-foreground">
+          Signed in as <strong className="font-medium text-foreground">{profile?.email}</strong>
+        </p>
       </Section>
 
       <Section title="Password">
@@ -217,23 +404,88 @@ function Settings() {
             setPwMsg(null);
             changePw.mutate();
           }}
-          className="space-y-3"
+          className="space-y-4"
         >
-          <input className={field} type="password" required placeholder="Current password" aria-label="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-          <input className={field} type="password" required minLength={6} placeholder="New password" aria-label="New password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <div>
+            <label
+              htmlFor="settings-current-pw"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Current password
+            </label>
+            <input
+              id="settings-current-pw"
+              className={fieldCls}
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="Enter current password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-new-pw"
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              New password (6+ characters)
+            </label>
+            <input
+              id="settings-new-pw"
+              className={fieldCls}
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="Enter new password"
+              value={next}
+              onChange={(e) => setNext(e.target.value)}
+            />
+          </div>
+
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={changePw.isPending} className={primaryBtn}>Change password</button>
-            <button type="button" onClick={() => sendReset.mutate()} disabled={sendReset.isPending} className="text-sm font-medium text-primary">
-              Email me a reset link instead
+            <button type="submit" disabled={changePw.isPending} className={primaryBtnCls}>
+              {changePw.isPending ? "Updating…" : "Update password"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPwMsg(null);
+                sendReset.mutate();
+              }}
+              disabled={sendReset.isPending}
+              className="inline-flex min-h-11 items-center rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-60"
+            >
+              {sendReset.isPending ? "Sending link…" : "Email password reset link"}
             </button>
           </div>
-          {pwMsg && <p className={`text-sm ${pwMsg.ok ? "text-primary" : "text-destructive"}`}>{pwMsg.text}</p>}
+
+          {pwMsg && (
+            <div
+              role={pwMsg.ok ? "status" : "alert"}
+              className={`rounded-xl border p-3.5 text-sm font-medium ${
+                pwMsg.ok
+                  ? "border-border bg-status-safe-subtle text-status-safe-subtle-foreground"
+                  : "border-destructive/30 bg-status-risk-subtle text-status-risk-subtle-foreground"
+              }`}
+            >
+              {pwMsg.text}
+            </div>
+          )}
         </form>
       </Section>
 
-      <button onClick={signOut} className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted">
-        Log out
-      </button>
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={signOut}
+          className="inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+        >
+          Log out of MoneyMate
+        </button>
+      </div>
     </main>
   );
 }
