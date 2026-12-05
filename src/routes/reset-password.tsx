@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { PasswordInput } from "../components/PasswordInput";
+import { passwordIsValid } from "../lib/password";
 
 export const Route = createFileRoute("/reset-password")({
   ssr: false,
@@ -28,6 +30,7 @@ function ResetPassword() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!passwordIsValid(password)) return setError("Please meet all the password requirements.");
     if (password !== confirm) return setError("Passwords don't match.");
     setBusy(true);
     setError(null);
@@ -46,10 +49,27 @@ function ResetPassword() {
           <p className="mt-3 text-sm text-muted-foreground">Open this page from the reset link in your email.</p>
         )}
         <form onSubmit={submit} className="mt-6 space-y-3">
-          <input className={cls} type="password" required minLength={6} placeholder="New password" aria-label="New password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <input className={cls} type="password" required minLength={6} placeholder="Confirm new password" aria-label="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordInput
+            label="New password"
+            className={cls}
+            required
+            placeholder="New password"
+            autoComplete="new-password"
+            showPolicy
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <PasswordInput
+            label="Confirm new password"
+            className={cls}
+            required
+            placeholder="Confirm new password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60">
+          <button type="submit" disabled={busy || !passwordIsValid(password)} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60">
             {busy ? "Saving…" : "Save new password"}
           </button>
         </form>

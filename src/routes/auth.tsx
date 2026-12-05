@@ -1,10 +1,10 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
-import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "../components/GoogleIcon";
+import { PasswordInput } from "../components/PasswordInput";
+import { passwordIsValid } from "../lib/password";
 
 type Mode = "signin" | "signup" | "forgot";
 
@@ -40,15 +40,19 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [is18, setIs18] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError(null);
     setNotice(null);
+    if (mode === "signup" && !is18) return setError("Please confirm that you are 18 or older.");
+    if (mode === "signup" && !passwordIsValid(password)) return setError("Please meet all the password requirements.");
+
+    setBusy(true);
     try {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -58,7 +62,10 @@ function AuthPage() {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin + "/dashboard", data: { display_name: name } },
+          options: {
+            emailRedirectTo: window.location.origin + "/dashboard",
+            data: { display_name: name.trim(), confirmed_18_or_older: true },
+          },
         });
         if (error) throw error;
         if (data.session) navigate({ to: "/dashboard", replace: true });
@@ -77,14 +84,21 @@ function AuthPage() {
     }
   }
 
-  async function social(provider: "google" | "lovable") {
+  async function social(provider: "google") {
     setError(null);
+    if (mode === "signup" && !is18) {
+      setError("Please confirm that you are 18 or older before creating an account.");
+      return;
+    }
+    setBusy(true);
     const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin });
     if (result.error) {
+      setBusy(false);
       setError("Couldn't sign you in. Try again.");
       return;
     }
     if (result.redirected) return;
+    setBusy(false);
     navigate({ to: "/dashboard", replace: true });
   }
 
@@ -100,15 +114,12 @@ function AuthPage() {
             <button
               type="button"
               onClick={() => social("google")}
-              className="flex w-full items-center justify-center gap-[10px] rounded-xl border border-[#747775] bg-white px-3 py-3 text-sm font-medium text-[#1F1F1F]"
+              disabled={busy || (mode === "signup" && !is18)}
+              className="flex w-full items-center justify-center gap-[10px] rounded-xl border border-[#747775] bg-white px-3 py-3 text-sm font-medium text-[#1F1F1F] disabled:opacity-50"
             >
               <GoogleIcon />
               Continue with Google
             </button>
-            <Button type="button" variant="outline" onClick={() => social("lovable")} className="h-auto w-full rounded-xl py-3">
-              <LovableMark className="size-[18px]" />
-              Continue with Lovable
-            </Button>
             <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
               <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
             </div>
@@ -117,15 +128,48 @@ function AuthPage() {
 
         <form onSubmit={submit} className="mt-4 space-y-3">
           {mode === "signup" && (
-            <input className={input} placeholder="Your first name" aria-label="Display name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              className={input}
+              placeholder="Your first name"
+              aria-label="Display name"
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           )}
-          <input className={input} type="email" required placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className={input} type="email" required maxLength={255} placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgot" && (
-            <input className={input} type="password" required minLength={6} placeholder="Password" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput
+              label="Password"
+              className={input}
+              required
+              minLength={mode === "signup" ? 8 : undefined}
+              placeholder="Password"
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              showPolicy={mode === "signup"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+          {mode === "signup" && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm">
+              <input
+                type="checkbox"
+                required
+                checked={is18}
+                onChange={(e) => setIs18(e.target.checked)}
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <span>I confirm that I am 18 years of age or older.</span>
+            </label>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
           {notice && <p className="rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">{notice}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60">
+          <button
+            type="submit"
+            disabled={busy || (mode === "signup" && (!is18 || !passwordIsValid(password)))}
+            className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"
+          >
             {busy ? "One sec…" : mode === "signin" ? "Log in" : mode === "signup" ? "Sign up" : "Send reset link"}
           </button>
         </form>

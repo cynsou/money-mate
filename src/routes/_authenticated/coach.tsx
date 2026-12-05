@@ -6,7 +6,7 @@ import { Send } from "lucide-react";
 import { askMoneyCoach } from "../../lib/coach.functions";
 import { accountFor, money, safeToSpend } from "../../lib/money";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { bankAccountsQuery, profileQuery } from "../../lib/accounts";
+import { bankAccountsQuery, profileQuery, savingsGoalsQuery, financialEntriesQuery } from "../../lib/accounts";
 
 export const Route = createFileRoute("/_authenticated/coach")({
   head: () => ({
@@ -23,6 +23,8 @@ export const Route = createFileRoute("/_authenticated/coach")({
     Promise.all([
       context.queryClient.ensureQueryData(bankAccountsQuery),
       context.queryClient.ensureQueryData(profileQuery),
+      context.queryClient.ensureQueryData(savingsGoalsQuery),
+      context.queryClient.ensureQueryData(financialEntriesQuery),
     ]),
   component: Coach,
 });
@@ -38,7 +40,15 @@ const SUGGESTIONS = [
 function Coach() {
   const { data: accounts } = useSuspenseQuery(bankAccountsQuery);
   const { data: profile } = useSuspenseQuery(profileQuery);
-  const { account } = accountFor(accounts.map((x) => x.balance), profile?.displayName ?? "");
+  const { data: goals } = useSuspenseQuery(savingsGoalsQuery);
+  const { data: financial } = useSuspenseQuery(financialEntriesQuery);
+  const { account } = accountFor(accounts, profile?.displayName ?? "", {
+    safetyBuffer: profile?.safetyBuffer ?? 50,
+    currency: profile?.currency ?? "USD",
+    timezone: profile?.timezone ?? "America/New_York",
+    ...financial,
+    goals,
+  });
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +83,7 @@ function Coach() {
     <main className="mx-auto flex max-w-2xl flex-col px-5 pb-10">
       <h1 className="text-4xl font-extrabold">Ask MoneyMate</h1>
       <p className="mt-2 text-muted-foreground">
-        No judgment, no jargon. I know you have {money(safeToSpend(account.balance, account.bills))} safe to spend.
+        No judgment, no jargon. I know you have {money(safeToSpend(account.balance, account.bills, account.safetyBuffer), account.currency)} safe to spend after bills and your safety buffer.
       </p>
 
       <div className="mt-8 flex min-h-[40vh] flex-col gap-3">
