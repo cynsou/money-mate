@@ -107,9 +107,23 @@ describe("No UI slop rendered component & accessibility checks", () => {
     expect(screen.getByRole("button", { name: /show all 10 purchases/i })).toHaveClass("min-h-11");
   });
 
-  it("renders Settings and Reset Password with explicit labels on every form input", () => {
+  it("renders Settings with Plaid BankConnectionPanel and explicit labels on every form input", () => {
     const SettingsComp = SettingsRoute.options.component!;
-    renderWithSeededQueries(<SettingsComp />);
+    const { container } = renderWithSeededQueries(<SettingsComp />);
+
+    expect(screen.getByRole("button", { name: /connect bank via plaid/i })).toHaveClass("min-h-11");
+    expect(screen.getByRole("button", { name: /import sample bank activity/i })).toHaveClass(
+      "min-h-11",
+    );
+    expect(container.textContent ?? "").not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+
+    expect(
+      screen.getByRole("button", { name: /connect bank via plaid/i }),
+    ).toHaveClass("min-h-11");
+    expect(
+      screen.getByRole("button", { name: /import sample bank activity/i }),
+    ).toHaveClass("min-h-11");
+    expect(container.textContent ?? "").not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
 
     expect(screen.getByLabelText(/bank or credit union/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/nickname \(optional\)/i)).toBeInTheDocument();

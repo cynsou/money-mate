@@ -3,8 +3,10 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { useState } from "react";
 import { Landmark, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { BankConnectionPanel } from "@/features/plaid";
 import { bankAccountsQuery, profileQuery } from "../../lib/accounts";
 import { money } from "../../lib/money";
+import { useUserLedger } from "../../lib/userLedger";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   loader: ({ context }) =>
@@ -60,6 +62,11 @@ function Settings() {
   const navigate = useNavigate();
   const { data: profile } = useSuspenseQuery(profileQuery);
   const { data: accounts } = useSuspenseQuery(bankAccountsQuery);
+  const { sandboxSynced, syncSandboxTransactions } = useUserLedger(
+    profile?.id,
+    accounts.map((x) => x.balance),
+    profile?.displayName ?? "",
+  );
 
   // Profile
   const [name, setName] = useState(profile?.displayName ?? "");
@@ -173,9 +180,18 @@ function Settings() {
       <div>
         <h1 className="text-3xl font-extrabold text-foreground sm:text-4xl">Settings</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Manage the bank balances used for Safe to Spend, your profile name, and password.
+          Connect a Plaid Sandbox bank, manage manual balances, or update your profile and password.
         </p>
       </div>
+
+      <BankConnectionPanel
+        supabase={supabase}
+        onTransactionsChanged={() => {
+          void qc.invalidateQueries({ queryKey: bankAccountsQuery.queryKey });
+        }}
+        onFallbackSandboxSync={syncSandboxTransactions}
+        sandboxSynced={sandboxSynced}
+      />
 
       <Section
         title="Bank balances"
