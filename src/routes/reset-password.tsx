@@ -1,8 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { PasswordInput } from "../components/PasswordInput";
-import { passwordIsValid } from "../lib/password";
 
 export const Route = createFileRoute("/reset-password")({
   ssr: false,

@@ -123,7 +123,23 @@ export function useUserLedger(
   savedBalances: number[],
   displayName: string,
 ) {
-  const base = useMemo(() => accountFor(savedBalances, displayName), [savedBalances, displayName]);
+  const base = useMemo(() => {
+    if (savedBalances.length === 0) {
+      return {
+        account: { ...demoAccount, name: displayName || demoAccount.name },
+        isSample: true,
+      };
+    }
+    const res = accountFor(savedBalances, displayName);
+    return {
+      account: {
+        ...demoAccount,
+        name: displayName || demoAccount.name,
+        balance: res.account.balance,
+      },
+      isSample: false,
+    };
+  }, [savedBalances, displayName]);
 
   const [ledger, setLedger] = useState<StoredLedgerData>(() => {
     const existing = readStoredLedger(userId);

@@ -6,25 +6,13 @@ import { Mic, RotateCcw, Send, Square, Trash2, Volume2, VolumeX } from "lucide-r
 import { NO_UI_SLOP_SKILL } from "../../ai-coach/skills";
 import { askMoneyCoach } from "../../lib/coach.functions";
 import {
-  accountFor,
   calculateSafeToSpendSummary,
   detectSubscriptions,
   money,
-  safeToSpend,
   upcomingBills,
 } from "../../lib/money";
-
-import { useSuspenseQuery } from "@tanstack/react-query";
-
-import {
-  bankAccountsQuery,
-  profileQuery,
-  savingsGoalsQuery,
-  financialEntriesQuery,
-} from "../../lib/accounts";
-
+import { bankAccountsQuery, profileQuery } from "../../lib/accounts";
 import { useUserLedger } from "../../lib/userLedger";
-
 import {
   isSpeechRecognitionSupported,
   speakCoachReply,
@@ -56,8 +44,6 @@ export const Route = createFileRoute("/_authenticated/coach")({
     Promise.all([
       context.queryClient.ensureQueryData(bankAccountsQuery),
       context.queryClient.ensureQueryData(profileQuery),
-      context.queryClient.ensureQueryData(savingsGoalsQuery),
-      context.queryClient.ensureQueryData(financialEntriesQuery),
     ]),
   component: Coach,
 });
@@ -74,15 +60,6 @@ const SUGGESTIONS = [
 function Coach() {
   const { data: accounts } = useSuspenseQuery(bankAccountsQuery);
   const { data: profile } = useSuspenseQuery(profileQuery);
-  const { data: goals } = useSuspenseQuery(savingsGoalsQuery);
-  const { data: financial } = useSuspenseQuery(financialEntriesQuery);
-  const { account } = accountFor(accounts, profile?.displayName ?? "", {
-    safetyBuffer: profile?.safetyBuffer ?? 50,
-    currency: profile?.currency ?? "USD",
-    timezone: profile?.timezone ?? "America/New_York",
-    ...financial,
-    goals,
-  });
   const { account } = useUserLedger(
     profile?.id,
     accounts.map((x) => x.balance),

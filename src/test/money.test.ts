@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { accountFor, amountInput, buildAlerts, money, safeToSpend, starterBudget, demoAccount } from "../lib/money";
+import {
+  accountFor,
+  amountInput,
+  buildAlerts,
+  buildForecastCalendar,
+  calculateSafeToSpendSummary,
+  demoAccount,
+  detectSubscriptions,
+  money,
+  safeToSpend,
+  starterBudget,
+} from "../lib/money";
+import { autoBucketMerchant } from "../lib/userLedger";
+import { cleanTextForSpeech } from "../lib/voiceAssistant";
+import {
+  buildCoachSkillInstructions,
+  isNoUiSlopSkillQuery,
+  NO_UI_SLOP_SKILL,
+} from "../ai-coach/skills";
+import { buildLocalCoachFallback } from "../lib/coach.server";
 
 describe("amount display", () => {
   it("always shows two decimal digits", () => {
@@ -15,24 +34,6 @@ describe("amount display", () => {
     expect(amountInput(200.9)).toBe("200.90");
   });
 });
-import {
-  accountFor,
-  buildAlerts,
-  buildForecastCalendar,
-  calculateSafeToSpendSummary,
-  demoAccount,
-  detectSubscriptions,
-  safeToSpend,
-  starterBudget,
-} from "../lib/money";
-import { autoBucketMerchant } from "../lib/userLedger";
-import { cleanTextForSpeech } from "../lib/voiceAssistant";
-import {
-  buildCoachSkillInstructions,
-  isNoUiSlopSkillQuery,
-  NO_UI_SLOP_SKILL,
-} from "../ai-coach/skills";
-import { buildLocalCoachFallback } from "../lib/coach.server";
 import {
   buildLinkTokenRequestBody,
   convertPlaidTransactionsForLedger,
@@ -54,10 +55,10 @@ describe("safe to spend", () => {
     expect(safeToSpend(500, [{ name: "Rent", amount: 480, dueInDays: 1 }], 0)).toBe(20);
   });
   it("ignores bills due after the window or already paid", () => {
-    expect(safeToSpend(500, [{ name: "Later", amount: 100, dueInDays: 30 }])).toBe(500);
-    expect(safeToSpend(500, [{ name: "Paid Rent", amount: 480, dueInDays: 1, isPaid: true }])).toBe(
-      500,
-    );
+    expect(safeToSpend(500, [{ name: "Later", amount: 100, dueInDays: 30 }], 0)).toBe(500);
+    expect(
+      safeToSpend(500, [{ name: "Paid Rent", amount: 480, dueInDays: 1, isPaid: true }], 0),
+    ).toBe(500);
   });
   it("assigns Green (>$100), Yellow ($0-$100), and Red (<$0) risk states accurately", () => {
     const green = calculateSafeToSpendSummary({ ...demoAccount, balance: 800 });

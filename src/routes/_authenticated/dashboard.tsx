@@ -23,10 +23,6 @@ import {
   detectSubscriptions,
   money,
   spendingByBucket,
-  primaryBudget,
-  upcomingBills,
-} from "../../lib/money";
-import { displayDate } from "../../lib/dates";
   starterBudget,
   type Bucket,
 } from "../../lib/money";
@@ -38,9 +34,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
     Promise.all([
       context.queryClient.ensureQueryData(bankAccountsQuery),
       context.queryClient.ensureQueryData(profileQuery),
-      context.queryClient.ensureQueryData(savingsGoalsQuery),
-      context.queryClient.ensureQueryData(financialEntriesQuery),
-      context.queryClient.ensureQueryData(budgetsQuery),
     ]),
   head: () => ({
     meta: [

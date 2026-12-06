@@ -96,13 +96,15 @@ export function upcomingBills(bills: Bill[], windowDays = BILL_WINDOW_DAYS): Bil
 }
 
 
-/** Safe to Spend = balance minus unpaid bills due in the window and the user's safety buffer.*/export function Can go negative. */
-export function safeToSpend(balance: number,
+/** Safe to Spend = balance minus unpaid bills due in the window and safety buffer. Can go negative. */
+export function safeToSpend(
+  balance: number,
   bills: Bill[],
   safetyBuffer = LOW_BALANCE_THRESHOLD,
-  windowDays = BILL_WINDOW_DAYS,): number {
+  windowDays = BILL_WINDOW_DAYS,
+): number {
   const dueCents = upcomingBills(bills, windowDays).reduce((sum, b) => sum + toCents(b.amount), 0);
-  return fromCents(toCents(balance) - dueCents);
+  return fromCents(toCents(balance) - dueCents - toCents(safetyBuffer));
 }
 
 export interface SubscriptionItem {
@@ -526,20 +528,30 @@ export function financialPreferences(rows: { id: string; kind: string; name: str
 
 /** Saved financial data only: clearing all rows never restores samples. */
 export function accountFor(
-  savedAccounts: { balance: number; account_type: string; is_test?: boolean }[],
+  savedAccounts: Array<number | { balance: number; account_type: string; is_test?: boolean }>,
   name: string,
   preferences: AccountPreferences = {},
 ): { account: Account; isSample: boolean } {
-  const balance = Math.round(savedAccounts.reduce((sum, a) => a.account_type === "savings" ? sum : sum + a.balance, 0) * 100) / 100;
+  const objs = savedAccounts.map((a) =>
+    typeof a === "number" ? { balance: a, account_type: "checking", is_test: false } : a,
+  );
+  const balance =
+    Math.round(
+      objs.reduce((sum, a) => (a.account_type === "savings" ? sum : sum + a.balance), 0) * 100,
+    ) / 100;
   return {
     account: {
-      name: name || "friend", balance,
+      name: name || "friend",
+      balance,
       safetyBuffer: preferences.safetyBuffer ?? LOW_BALANCE_THRESHOLD,
-      currency: preferences.currency ?? "USD", timezone: preferences.timezone ?? "America/New_York",
-      goals: preferences.goals ?? [], bills: preferences.bills ?? [],
-      transactions: preferences.transactions ?? [], monthlyIncome: preferences.monthlyIncome ?? 0,
+      currency: preferences.currency ?? "USD",
+      timezone: preferences.timezone ?? "America/New_York",
+      goals: preferences.goals ?? [],
+      bills: preferences.bills ?? [],
+      transactions: preferences.transactions ?? [],
+      monthlyIncome: preferences.monthlyIncome ?? 0,
       budget: preferences.budget ?? null,
     },
-    isSample: preferences.isTestData === true || savedAccounts.some((a) => a.is_test === true),
+    isSample: preferences.isTestData === true || objs.some((a) => a.is_test === true),
   };
 }
