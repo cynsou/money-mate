@@ -17,8 +17,9 @@ dist-ssr
 *.local
 supabase/functions/.env
 
-# Wrangler / Cloudflare
+# Wrangler / Cloudflare & Vercel
 .wrangler/
+.vercel/
 .dev.vars
 
 # Editor directories and files

@@ -106,6 +106,22 @@ function AuthPage() {
     setNotice(null);
     const redirectUri =
       mode === "signup" ? `${window.location.origin}/banks?onboarding=1` : window.location.origin;
+    const isLovableHost =
+      /(?:^|\.)(?:lovable\.app|lovableproject\.com|lovableproject-dev\.com)$/i.test(
+        window.location.hostname,
+      );
+
+    if (!isLovableHost) {
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: redirectUri },
+      });
+      if (oauthErr) {
+        setError("Google sign-in isn't enabled on this host yet — use email below instead.");
+      }
+      return;
+    }
+
     const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: redirectUri });
     if (result.error) {
       setError("Couldn't sign in with Google. Try again or use email below.");
