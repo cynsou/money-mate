@@ -34,7 +34,59 @@ export function cleanTextForSpeech(rawText: string): string {
     .trim();
 }
 
+export interface VoiceCandidate {
+  name: string;
+  lang: string;
+}
+
+const PREFERRED_VOICE_PATTERNS = [
+  /\baria\b/i,
+  /\bjenny\b/i,
+  /google us english/i,
+  /\bsamantha\b/i,
+  /\bnatural\b/i,
+];
+
+const VOICES_WAIT_TIMEOUT_MS = 1000;
+
+let cancelPendingVoiceWait: (() => void) | null = null;
+
+function isEnglishLang(lang: string): boolean {
+  return /^en(?:[-_]|$)/i.test(lang.trim());
+}
+
+function isUsEnglishLang(lang: string): boolean {
+  return /^en[-_]us$/i.test(lang.trim());
+}
+
+function findPreferredInPool<T extends VoiceCandidate>(pool: readonly T[]): T | undefined {
+  for (const pattern of PREFERRED_VOICE_PATTERNS) {
+    const match = pool.find((v) => pattern.test(v.name));
+    if (match) return match;
+  }
+  return pool[0];
+}
+
+/**
+ * Picks an English speech synthesis voice, strictly filtering to `lang` starting with "en".
+ * Prefers "en-US" over other "en-*" locales, and within each group prefers Aria, Jenny,
+ * Google US English, Samantha, or Natural. Returns undefined if no English voice exists.
+ */
+export function pickEnglishVoice<T extends VoiceCandidate>(voices: readonly T[]): T | undefined {
+  const englishVoices = voices.filter((v) => typeof v.lang === "string" && isEnglishLang(v.lang));
+  if (englishVoices.length === 0) return undefined;
+
+  const usEnglish = englishVoices.filter((v) => isUsEnglishLang(v.lang));
+  if (usEnglish.length > 0) return findPreferredInPool(usEnglish);
+
+  return findPreferredInPool(englishVoices);
+}
+
 export function stopSpeaking(): void {
+  if (cancelPendingVoiceWait) {
+    cancelPendingVoiceWait();
+    cancelPendingVoiceWait = null;
+  }
   if (isSpeechSynthesisSupported()) {
     try {
       window.speechSynthesis.cancel();
@@ -42,6 +94,26 @@ export function stopSpeaking(): void {
       // Ignore browser speech cancel edge cases
     }
   }
+}
+
+function speakWithResolvedVoices(
+  cleaned: string,
+  voices: readonly SpeechSynthesisVoice[],
+  callbacks?: { onStart?: () => void; onEnd?: () => void },
+): void {
+  const utterance = new SpeechSynthesisUtterance(cleaned);
+  utterance.lang = "en-US";
+  utterance.rate = 1.02;
+  utterance.pitch = 1.0;
+
+  const preferred = pickEnglishVoice(voices);
+  if (preferred) utterance.voice = preferred;
+
+  utterance.onstart = () => callbacks?.onStart?.();
+  utterance.onend = () => callbacks?.onEnd?.();
+  utterance.onerror = () => callbacks?.onEnd?.();
+
+  window.speechSynthesis.speak(utterance);
 }
 
 export function speakCoachReply(
@@ -53,22 +125,48 @@ export function speakCoachReply(
   if (!cleaned) return false;
 
   stopSpeaking();
-  const utterance = new SpeechSynthesisUtterance(cleaned);
-  utterance.lang = "en-US";
-  utterance.rate = 1.02;
-  utterance.pitch = 1.0;
 
-  const voices = window.speechSynthesis.getVoices?.() ?? [];
-  const preferred = voices.find((v) =>
-    /natural|aria|jenny|google us english|samantha/i.test(v.name),
-  );
-  if (preferred) utterance.voice = preferred;
+  const synth = window.speechSynthesis;
+  const initialVoices = synth.getVoices?.() ?? [];
+  if (initialVoices.length > 0) {
+    speakWithResolvedVoices(cleaned, initialVoices, callbacks);
+    return true;
+  }
 
-  utterance.onstart = () => callbacks?.onStart?.();
-  utterance.onend = () => callbacks?.onEnd?.();
-  utterance.onerror = () => callbacks?.onEnd?.();
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    const resolvedVoices = synth.getVoices?.() ?? [];
+    speakWithResolvedVoices(cleaned, resolvedVoices, callbacks);
+  };
 
-  window.speechSynthesis.speak(utterance);
+  const timer = setTimeout(finish, VOICES_WAIT_TIMEOUT_MS);
+  const onVoicesChanged = () => finish();
+
+  const cleanup = () => {
+    clearTimeout(timer);
+    if (typeof synth.removeEventListener === "function") {
+      synth.removeEventListener("voiceschanged", onVoicesChanged);
+    }
+    if (cancelPendingVoiceWait === cancel) {
+      cancelPendingVoiceWait = null;
+    }
+  };
+
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+  };
+
+  cancelPendingVoiceWait = cancel;
+
+  if (typeof synth.addEventListener === "function") {
+    synth.addEventListener("voiceschanged", onVoicesChanged, { once: true });
+  }
+
   return true;
 }
 
