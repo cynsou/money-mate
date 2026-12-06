@@ -1,3 +1,5 @@
+import { daysBetween, shiftDate, todayDate } from "./dates";
+
 export type Bucket = "Rent" | "Food" | "Fun" | "Transport" | "Subscriptions" | "School";
 
 export type RiskColor = "green" | "yellow" | "red";
@@ -8,6 +10,7 @@ export interface Bill {
   name: string;
   amount: number;
   dueInDays: number;
+  dueDate?: string;
   isPaid?: boolean | undefined;
   isRecurring?: boolean | undefined;
   category?: Bucket | undefined;
@@ -19,6 +22,7 @@ export interface Transaction {
   amount: number;
   daysAgo: number;
   bucket: Bucket;
+  date?: string;
   isRecurring?: boolean | undefined;
 }
 
@@ -29,6 +33,32 @@ export interface Goal {
   target: number;
 }
 
+export interface Budget {
+  id: string;
+  name: string;
+  monthly_income: number;
+  needs: number;
+  wants: number;
+  savings: number;
+  is_primary: boolean;
+  is_test: boolean;
+}
+
+export function primaryBudget(budgets: Budget[]): Budget | null {
+  return budgets.find((budget) => budget.is_primary) ?? null;
+}
+
+export function budgetRemaining(budget: Pick<Budget, "monthly_income" | "needs" | "wants" | "savings">): number {
+  return Math.round((budget.monthly_income - budget.needs - budget.wants - budget.savings) * 100) / 100;
+}
+
+export function validateBudget(budget: Pick<Budget, "name" | "monthly_income" | "needs" | "wants" | "savings">): string | null {
+  if (!budget.name.trim() || budget.name.trim().length > 100) return "Enter a budget name of 100 characters or fewer.";
+  if ([budget.monthly_income, budget.needs, budget.wants, budget.savings].some((amount) => !Number.isFinite(amount) || amount < 0)) return "Enter valid amounts of zero or more.";
+  if (budgetRemaining(budget) < 0) return "Needs, wants, and savings cannot total more than monthly income.";
+  return null;
+}
+
 export interface Account {
   name: string;
   balance: number;
@@ -36,6 +66,10 @@ export interface Account {
   transactions: Transaction[];
   goals: Goal[];
   monthlyIncome: number;
+  safetyBuffer?: number;
+  currency?: string;
+  timezone?: string;
+  budget?: Budget | null;
 }
 
 /** Bills due within this many days count against Safe to Spend. */
@@ -61,8 +95,12 @@ export function upcomingBills(bills: Bill[], windowDays = BILL_WINDOW_DAYS): Bil
     .sort((a, b) => a.dueInDays - b.dueInDays);
 }
 
-/** Safe to Spend = balance minus unpaid bills due in the window. Can go negative. */
-export function safeToSpend(balance: number, bills: Bill[], windowDays = BILL_WINDOW_DAYS): number {
+
+/** Safe to Spend = balance minus unpaid bills due in the window and the user's safety buffer.*/export function Can go negative. */
+export function safeToSpend(balance: number,
+  bills: Bill[],
+  safetyBuffer = LOW_BALANCE_THRESHOLD,
+  windowDays = BILL_WINDOW_DAYS,): number {
   const dueCents = upcomingBills(bills, windowDays).reduce((sum, b) => sum + toCents(b.amount), 0);
   return fromCents(toCents(balance) - dueCents);
 }
@@ -205,27 +243,28 @@ export interface Alert {
   detail: string;
 }
 
-export function buildAlerts(account: Account, threshold = LOW_BALANCE_THRESHOLD): Alert[] {
+export function buildAlerts(account: Account, threshold = account.safetyBuffer ?? LOW_BALANCE_THRESHOLD): Alert[] {
   const alerts: Alert[] = [];
-  const safe = safeToSpend(account.balance, account.bills);
-  if (safe < 0) {
+  const currency = account.currency ?? "USD";
+  const afterBills = safeToSpend(account.balance, account.bills, 0);
+  if (afterBills < 0) {
     alerts.push({
       level: "danger",
       title: "You're short for your bills",
-      detail: `Your upcoming bills are ${money(-safe)} more than you have.`,
+      detail: `Your upcoming bills are ${money(-afterBills, currency)} more than you have.`,
     });
-  } else if (safe < threshold) {
+  } else if (afterBills < threshold) {
     alerts.push({
       level: "danger",
       title: "Running low",
-      detail: `Only ${money(safe)} is safe to spend after bills.`,
+      detail: `Only ${money(afterBills, currency)} is left after bills, below your ${money(threshold, currency)} safety buffer.`,
     });
   }
   for (const bill of upcomingBills(account.bills, 3)) {
     alerts.push({
       level: "warning",
       title: `${bill.name} is due ${bill.dueInDays === 0 ? "today" : bill.dueInDays === 1 ? "tomorrow" : `in ${bill.dueInDays} days`}`,
-      detail: `${money(bill.amount)} will leave your account.`,
+      detail: `${money(bill.amount, currency)} will leave your account.`,
     });
   }
   return alerts;
@@ -348,7 +387,7 @@ export function buildForecastCalendar(
 export function spendingByBucket(transactions: Transaction[], days = 7): { bucket: Bucket; total: number }[] {
   const totals = new Map<Bucket, number>();
   for (const t of transactions) {
-    if (t.daysAgo < days) totals.set(t.bucket, (totals.get(t.bucket) ?? 0) + t.amount);
+    if (t.daysAgo >= 0 && t.daysAgo < days) totals.set(t.bucket, (totals.get(t.bucket) ?? 0) + t.amount);
   }
   return [...totals.entries()]
     .map(([bucket, total]) => ({ bucket, total: Math.round(total * 100) / 100 }))
@@ -357,15 +396,31 @@ export function spendingByBucket(transactions: Transaction[], days = 7): { bucke
 
 /** 50/30/20 starter plan: needs / wants / savings. */
 export function starterBudget(monthlyIncome: number) {
+  const needs = Math.round(monthlyIncome * 50) / 100;
+  const wants = Math.round(monthlyIncome * 30) / 100;
   return {
-    needs: Math.round(monthlyIncome * 0.5),
-    wants: Math.round(monthlyIncome * 0.3),
-    savings: Math.round(monthlyIncome * 0.2),
+    needs,
+    wants,
+    savings: Math.round((monthlyIncome - needs - wants) * 100) / 100,
   };
 }
 
-export function money(n: number): string {
-  return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+/** Money as it is shown: always two decimal digits, e.g. $0.90 not $0.9. */
+export function money(n: number, currency = "USD"): string {
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  try {
+    return n.toLocaleString("en-US", { style: "currency", currency, ...digits });
+  } catch {
+    return n.toLocaleString("en-US", { style: "currency", currency: "USD", ...digits });
+  }
+}
+
+/**
+ * An amount as it should appear inside an editing field: always two decimal
+ * digits, so 90 cents reads as 0.90 rather than 0.9.
+ */
+export function amountInput(n: number): string {
+  return Number.isFinite(n) ? n.toFixed(2) : "";
 }
 
 /** Sample college-student account used until bank connection is set up. */
@@ -373,6 +428,9 @@ export const demoAccount: Account = {
   name: "Jordan",
   balance: 557.4,
   monthlyIncome: 1400,
+  safetyBuffer: LOW_BALANCE_THRESHOLD,
+  currency: "USD",
+  timezone: "America/New_York",
   bills: [
     { id: "b1", name: "Rent", amount: 480, dueInDays: 1, isPaid: false, isRecurring: true, category: "Rent" },
     { id: "b2", name: "Phone bill", amount: 45, dueInDays: 9, isPaid: false, isRecurring: true, category: "Rent" },
@@ -398,18 +456,20 @@ export const demoAccount: Account = {
 
 /** Plain-text summary of the account, given to the AI coach as context. */
 export function accountContext(a: Account): string {
+  const currency = a.currency ?? "USD";
+  const buffer = a.safetyBuffer ?? LOW_BALANCE_THRESHOLD;
   const sts = calculateSafeToSpendSummary(a);
   const bills = upcomingBills(a.bills)
-    .map((b) => `${b.name} ${money(b.amount)} due in ${b.dueInDays} day(s)`)
+    .map((b) => `${b.name} ${money(b.amount, currency)} due in ${b.dueInDays} day(s)`)
     .join("; ");
   const week = spendingByBucket(a.transactions)
-    .map((s) => `${s.bucket} ${money(s.total)}`)
+    .map((s) => `${s.bucket} ${money(s.total, currency)}`)
     .join("; ");
   const tx = a.transactions
     .slice(0, 15)
-    .map((t) => `${t.merchant} ${money(t.amount)} (${t.bucket}, ${t.daysAgo} day(s) ago)`)
+    .map((t) => `${t.merchant} ${money(t.amount, currency)} (${t.bucket}, ${t.daysAgo} day(s) ago)`)
     .join("; ");
-  const goals = a.goals.map((g) => `${g.name}: ${money(g.saved)} of ${money(g.target)}`).join("; ");
+  const goals = a.goals.map((g) => `${g.name}: ${money(g.saved)} of ${money(g.target, currency)}`).join("; ");
   const subs = detectSubscriptions(a);
   const subsText = subs.items.length
     ? `${subs.items.map((s) => `${s.name} ${money(s.monthlyAmount)}/mo`).join(", ")} (Total: ${money(subs.monthlyTotal)}/mo, ${money(subs.yearlyTotal)}/yr)`
@@ -417,11 +477,17 @@ export function accountContext(a: Account): string {
   const starter = starterBudget(a.monthlyIncome);
 
   return [
-    `Bank balance: ${money(a.balance)}`,
+    `Bank balance excluding savings accounts: ${money(a.balance, currency)}`,
     `Bills due in next ${BILL_WINDOW_DAYS} days: ${bills || "none"}`,
-    `Recurring subscriptions not yet billed: ${money(sts.recurringTotal)}`,
-    `Safe to Spend: ${money(sts.safeToSpend)} (Risk state: ${sts.riskColor.toUpperCase()} - ${sts.riskLabel})`,
-    `Monthly income: ${money(a.monthlyIncome)} (50/30/20 starter budget: Needs ${money(starter.needs)}, Wants ${money(starter.wants)}, Savings ${money(starter.savings)})`,
+    `Recurring subscriptions not yet billed: ${money(sts.recurringTotal, currency)}`,
+    `Safety buffer: ${money(buffer, currency)}`,
+    `Safe to Spend (balance minus upcoming bills, recurring subscriptions, and the safety buffer): ${money(sts.safeToSpend, currency)} (Risk state: ${sts.riskColor.toUpperCase()} - ${sts.riskLabel})`,
+    `Display currency: ${currency}`,
+    `Timezone: ${a.timezone ?? "America/New_York"}`,
+    `Monthly income: ${money(a.monthlyIncome, currency)}`,
+    a.budget
+      ? `Primary budget: ${a.budget.name}; monthly income ${money(a.budget.monthly_income, currency)}; needs ${money(a.budget.needs, currency)}; wants ${money(a.budget.wants, currency)}; savings ${money(a.budget.savings, currency)}`
+      : `Starter budget (50/30/20, no saved budget yet): Needs ${money(starter.needs, currency)}, Wants ${money(starter.wants, currency)}, Savings ${money(starter.savings, currency)}`,
     `Spending last 7 days by bucket: ${week || "none"}`,
     `Active subscriptions: ${subsText}`,
     `Recent transactions: ${tx || "none"}`,
@@ -429,15 +495,51 @@ export function accountContext(a: Account): string {
   ].join("\n");
 }
 
-/**
- * The account the app shows: the user's saved bank accounts when they have any
- * (balance = sum of their balances), otherwise the sample account.
- */
+export interface AccountPreferences {
+  budget?: Budget | null;
+  safetyBuffer?: number;
+  currency?: string;
+  timezone?: string;
+  goals?: Goal[];
+  bills?: Bill[];
+  transactions?: Transaction[];
+  monthlyIncome?: number;
+  isTestData?: boolean;
+}
+
+/** Convert saved financial rows to the same data used by the dashboard and coach. */
+export function financialPreferences(rows: { id: string; kind: string; name: string; amount: number; day_offset: number; bucket: string; is_test: boolean; entry_date?: string | null }[], today = todayDate()) {
+  const buckets: Bucket[] = ["Rent", "Food", "Fun", "Transport", "Subscriptions", "School"];
+  return {
+    bills: rows.filter((r) => r.kind === "bill").map((r) => {
+      const dueDate = r.entry_date ?? shiftDate(today, r.day_offset);
+      return { name: r.name, amount: Number(r.amount), dueDate, dueInDays: daysBetween(today, dueDate) };
+    }),
+    transactions: rows.filter((r) => r.kind === "transaction").map((r): Transaction => ({
+      id: r.id, merchant: r.name, amount: Number(r.amount), date: r.entry_date ?? shiftDate(today, -r.day_offset), daysAgo: daysBetween(r.entry_date ?? shiftDate(today, -r.day_offset), today),
+      bucket: buckets.find((b) => b === r.bucket) ?? "Food",
+    })),
+    monthlyIncome: rows.filter((r) => r.kind === "income").reduce((sum, r) => sum + Number(r.amount), 0),
+    isTestData: rows.some((r) => r.is_test),
+  };
+}
+
+/** Saved financial data only: clearing all rows never restores samples. */
 export function accountFor(
-  savedBalances: number[],
+  savedAccounts: { balance: number; account_type: string; is_test?: boolean }[],
   name: string,
+  preferences: AccountPreferences = {},
 ): { account: Account; isSample: boolean } {
-  if (savedBalances.length === 0) return { account: { ...demoAccount, name: name || demoAccount.name }, isSample: true };
-  const balance = Math.round(savedBalances.reduce((s, b) => s + b, 0) * 100) / 100;
-  return { account: { ...demoAccount, name: name || demoAccount.name, balance }, isSample: false };
+  const balance = Math.round(savedAccounts.reduce((sum, a) => a.account_type === "savings" ? sum : sum + a.balance, 0) * 100) / 100;
+  return {
+    account: {
+      name: name || "friend", balance,
+      safetyBuffer: preferences.safetyBuffer ?? LOW_BALANCE_THRESHOLD,
+      currency: preferences.currency ?? "USD", timezone: preferences.timezone ?? "America/New_York",
+      goals: preferences.goals ?? [], bills: preferences.bills ?? [],
+      transactions: preferences.transactions ?? [], monthlyIncome: preferences.monthlyIncome ?? 0,
+      budget: preferences.budget ?? null,
+    },
+    isSample: preferences.isTestData === true || savedAccounts.some((a) => a.is_test === true),
+  };
 }

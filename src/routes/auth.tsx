@@ -4,6 +4,8 @@ import { Landmark } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { GoogleIcon } from "../components/GoogleIcon";
+import { PasswordInput } from "../components/PasswordInput";
+import { passwordIsValid } from "../lib/password";
 
 type Mode = "signin" | "signup" | "forgot";
 
@@ -46,6 +48,7 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [is18, setIs18] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -58,9 +61,12 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError(null);
     setNotice(null);
+    if (mode === "signup" && !is18) return setError("Please confirm that you are 18 or older.");
+    if (mode === "signup" && !passwordIsValid(password)) return setError("Please meet all the password requirements.");
+
+    setBusy(true);
     try {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });

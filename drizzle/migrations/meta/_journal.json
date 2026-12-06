@@ -8,6 +8,48 @@
       "when": 1796417816894,
       "tag": "0000_profiles_and_bank_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796474174004,
+      "tag": "0001_add_profile_preferences_and_credit_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796474451185,
+      "tag": "0002_remove_obsolete_account_type_rule",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796476533844,
+      "tag": "0003_saved_savings_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796476995528,
+      "tag": "0004_account_data_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796477529221,
+      "tag": "0005_saved_budget_scenarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796477931569,
+      "tag": "0006_financial_entry_dates",
+      "breakpoints": true
     }
   ]
 }

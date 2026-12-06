@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Landmark, Trash2 } from "lucide-react";
+import { Landmark, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { BankConnectionPanel } from "@/features/plaid";
 import { bankAccountsQuery, profileQuery } from "../../lib/accounts";
@@ -13,6 +13,8 @@ export const Route = createFileRoute("/_authenticated/settings")({
     Promise.all([
       context.queryClient.ensureQueryData(bankAccountsQuery),
       context.queryClient.ensureQueryData(profileQuery),
+      context.queryClient.ensureQueryData(savingsGoalsQuery),
+      context.queryClient.ensureQueryData(budgetsQuery),
     ]),
   head: () => ({
     meta: [
@@ -68,7 +70,7 @@ function Settings() {
     profile?.displayName ?? "",
   );
 
-  // Profile
+  const [section, setSection] = useState<SectionKey>("profile");
   const [name, setName] = useState(profile?.displayName ?? "");
   const [nameMsg, setNameMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const saveName = useMutation({
@@ -91,7 +93,6 @@ function Settings() {
     },
   });
 
-  // Password
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -124,10 +125,9 @@ function Settings() {
       setPwMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't send reset email." }),
   });
 
-  // Bank accounts
   const [bank, setBank] = useState("");
   const [nickname, setNickname] = useState("");
-  const [type, setType] = useState<"checking" | "savings">("checking");
+  const [type, setType] = useState<"checking" | "savings" | "credit">("checking");
   const [last4, setLast4] = useState("");
   const [balance, setBalance] = useState("");
   const [acctError, setAcctError] = useState<string | null>(null);
@@ -140,7 +140,7 @@ function Settings() {
         nickname: nickname.trim(),
         account_type: type,
         last4,
-        balance: Number(balance) || 0,
+        balance: amount,
       });
       if (error) throw error;
     },
@@ -174,6 +174,8 @@ function Settings() {
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
+
+  const timezoneOptions = TIMEZONES.includes(timezone) ? TIMEZONES : [timezone, ...TIMEZONES];
 
   return (
     <main id="main-content" className="mx-auto max-w-2xl space-y-6 px-5 pb-20 pt-6 sm:pt-8">
@@ -354,7 +356,10 @@ function Settings() {
           )}
         </form>
       </Section>
+      )}
 
+      {section === "profile" && (
+      <>
       <Section title="Profile">
         <form
           onSubmit={(e) => {
@@ -400,7 +405,16 @@ function Settings() {
           Signed in as <strong className="font-medium text-foreground">{profile?.email}</strong>
         </p>
       </Section>
+      </>
+      )}
 
+      {section === "goals" && (
+        <Section title="Savings Goals">
+          <SavingsGoalsSettings currency={profile?.currency ?? "USD"} />
+        </Section>
+      )}
+
+      {section === "password" && (
       <Section title="Password">
         <form
           onSubmit={(e) => {
@@ -480,6 +494,13 @@ function Settings() {
           )}
         </form>
       </Section>
+      )}
+
+      {section === "budgets" && (
+        <Section title="Budgets">
+          <BudgetsSettings currency={profile?.currency ?? "USD"} />
+        </Section>
+      )}
 
       <div className="pt-2">
         <button

@@ -21,6 +21,7 @@ export type Database = {
           bank_name: string
           created_at: string
           id: string
+          is_test: boolean
           last4: string
           nickname: string
           user_id: string
@@ -32,6 +33,7 @@ export type Database = {
           bank_name: string
           created_at?: string
           id?: string
+          is_test?: boolean
           last4?: string
           nickname?: string
           user_id?: string
@@ -42,8 +44,89 @@ export type Database = {
           bank_name?: string
           created_at?: string
           id?: string
+          is_test?: boolean
           last4?: string
           nickname?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      budgets: {
+        Row: {
+          created_at: string
+          id: string
+          is_primary: boolean
+          is_test: boolean
+          monthly_income: number
+          name: string
+          needs: number
+          savings: number
+          user_id: string
+          wants: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          is_test?: boolean
+          monthly_income?: number
+          name: string
+          needs?: number
+          savings?: number
+          user_id?: string
+          wants?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          is_test?: boolean
+          monthly_income?: number
+          name?: string
+          needs?: number
+          savings?: number
+          user_id?: string
+          wants?: number
+        }
+        Relationships: []
+      }
+      financial_entries: {
+        Row: {
+          amount: number
+          bucket: string
+          created_at: string
+          day_offset: number
+          entry_date: string | null
+          id: string
+          is_test: boolean
+          kind: string
+          name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          bucket?: string
+          created_at?: string
+          day_offset?: number
+          entry_date?: string | null
+          id?: string
+          is_test?: boolean
+          kind: string
+          name: string
+          user_id?: string
+        }
+        Update: {
+          amount?: number
+          bucket?: string
+          created_at?: string
+          day_offset?: number
+          entry_date?: string | null
+          id?: string
+          is_test?: boolean
+          kind?: string
+          name?: string
           user_id?: string
         }
         Relationships: []
@@ -51,22 +134,65 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          currency: string
           display_name: string | null
           id: string
+          phone_number: string | null
+          safety_buffer: number
+          timezone: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          currency?: string
           display_name?: string | null
           id: string
+          phone_number?: string | null
+          safety_buffer?: number
+          timezone?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
+          currency?: string
           display_name?: string | null
           id?: string
+          phone_number?: string | null
+          safety_buffer?: number
+          timezone?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      savings_goals: {
+        Row: {
+          created_at: string
+          id: string
+          is_test: boolean
+          name: string
+          saved: number
+          target: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_test?: boolean
+          name: string
+          saved?: number
+          target: number
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_test?: boolean
+          name?: string
+          saved?: number
+          target?: number
+          user_id?: string
         }
         Relationships: []
       }
@@ -75,7 +201,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      manage_account_data: {
+        Args: { action: string; confirmed?: boolean }
+        Returns: undefined
+      }
+      manage_budget: {
+        Args: {
+          action: string
+          budget_id?: string
+          budget_name?: string
+          income?: number
+          make_primary?: boolean
+          needs_amount?: number
+          savings_amount?: number
+          wants_amount?: number
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never
