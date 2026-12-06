@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { Landmark } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { GoogleIcon } from "../components/GoogleIcon";
@@ -20,10 +21,16 @@ export const Route = createFileRoute("/auth")({
   },
   head: () => ({
     meta: [
-      { title: "Log in — MoneyMate" },
-      { name: "description", content: "Log in or create your MoneyMate account." },
-      { property: "og:title", content: "Log in — MoneyMate" },
-      { property: "og:description", content: "Log in or create your MoneyMate account." },
+      { title: "Sign up or Log in — MoneyMate" },
+      {
+        name: "description",
+        content: "Create your MoneyMate account and verify your bank accounts via Plaid.",
+      },
+      { property: "og:title", content: "Sign up or Log in — MoneyMate" },
+      {
+        property: "og:description",
+        content: "Create your MoneyMate account and verify your bank accounts via Plaid.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -31,7 +38,8 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const input = "w-full rounded-xl border border-input bg-card px-4 py-3 outline-hidden focus:ring-2 focus:ring-ring";
+const inputCls =
+  "min-h-11 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground transition-colors placeholder:text-muted-foreground/75";
 
 function AuthPage() {
   const search = Route.useSearch();
@@ -44,6 +52,12 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  function switchMode(nextMode: Mode) {
+    setMode(nextMode);
+    setError(null);
+    setNotice(null);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,22 +77,31 @@ function AuthPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin + "/dashboard",
-            data: { display_name: name.trim(), confirmed_18_or_older: true },
+            emailRedirectTo: `${window.location.origin}/banks?onboarding=1`,
+            data: { display_name: name.trim() },
           },
         });
         if (error) throw error;
-        if (data.session) navigate({ to: "/dashboard", replace: true });
-        else setNotice("Check your email to confirm your account, then log in.");
+        if (data.session) {
+          navigate({ to: "/banks", search: { onboarding: true }, replace: true });
+        } else {
+          setNotice(
+            "Check your inbox to confirm your email—the confirmation link takes you straight to Step 2: Plaid bank verification.",
+          );
+        }
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
         });
         if (error) throw error;
-        setNotice("If that email has an account, a reset link is on its way.");
+        setNotice("If an account matches that email, a password reset link is on its way.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Couldn't complete your request. Check your connection and try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -86,107 +109,218 @@ function AuthPage() {
 
   async function social(provider: "google") {
     setError(null);
-    if (mode === "signup" && !is18) {
-      setError("Please confirm that you are 18 or older before creating an account.");
-      return;
-    }
-    setBusy(true);
-    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin });
+    setNotice(null);
+    const redirectUri =
+      mode === "signup" ? `${window.location.origin}/banks?onboarding=1` : window.location.origin;
+    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: redirectUri });
     if (result.error) {
-      setBusy(false);
-      setError("Couldn't sign you in. Try again.");
+      setError("Couldn't sign in with Google. Try again or use email below.");
       return;
     }
     if (result.redirected) return;
-    setBusy(false);
-    navigate({ to: "/dashboard", replace: true });
+    if (mode === "signup") {
+      navigate({ to: "/banks", search: { onboarding: true }, replace: true });
+    } else {
+      navigate({ to: "/dashboard", replace: true });
+    }
   }
 
-  const title = mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password";
+  const title =
+    mode === "signin"
+      ? "Log in to MoneyMate"
+      : mode === "signup"
+        ? "Create your account"
+        : "Reset your password";
+
+  const subtitle =
+    mode === "signin"
+      ? "Open your Safe to Spend ledger or update your connected Plaid bank accounts."
+      : mode === "signup"
+        ? "Create your MoneyMate login first—on the next step you'll connect your bank accounts through Plaid."
+        : "Enter your account email and we'll send a link to choose a new password.";
 
   return (
-    <main className="mx-auto max-w-md px-5 py-10">
-      <div className="rounded-[2rem] border border-border bg-card p-8">
-        <h1 className="text-3xl font-extrabold">{title}</h1>
+    <main id="main-content" className="mx-auto max-w-md px-5 py-10 sm:py-14">
+      <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+        {mode === "signup" && (
+          <ol
+            aria-label="Account setup progress"
+            className="mb-5 flex flex-wrap items-center gap-2 border-b border-border pb-4 text-xs font-semibold"
+          >
+            <li className="rounded-lg bg-primary px-2.5 py-1 text-primary-foreground">
+              1. Create login
+            </li>
+            <li aria-hidden="true" className="text-muted-foreground">
+              →
+            </li>
+            <li className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1 text-muted-foreground">
+              <Landmark className="size-3.5 text-primary" />
+              2. Verify bank via Plaid
+            </li>
+          </ol>
+        )}
+
+        <h1 className="text-3xl font-extrabold text-foreground">{title}</h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+
+        {mode === "signup" && (
+          <div className="mt-4 rounded-xl border border-border bg-secondary/60 p-3.5 text-xs leading-relaxed text-secondary-foreground">
+            <strong className="font-semibold">Demo &amp; Plaid Sandbox ready:</strong> Sign up with
+            any student or demo email below. Right after sign-up, Plaid Link opens so you can enter
+            your fake demo user&apos;s bank credentials and load its mock accounts and transactions.
+          </div>
+        )}
 
         {mode !== "forgot" && (
-          <div className="mt-6 space-y-3">
+          <div className="mt-6 space-y-2.5">
             <button
               type="button"
+              disabled={busy}
               onClick={() => social("google")}
-              disabled={busy || (mode === "signup" && !is18)}
-              className="flex w-full items-center justify-center gap-[10px] rounded-xl border border-[#747775] bg-white px-3 py-3 text-sm font-medium text-[#1F1F1F] disabled:opacity-50"
+              className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-60"
             >
               <GoogleIcon />
               Continue with Google
             </button>
-            <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
+            <div className="flex items-center gap-3 py-1.5 text-xs font-medium text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              <span>or use email</span>
+              <span className="h-px flex-1 bg-border" />
             </div>
           </div>
         )}
 
-        <form onSubmit={submit} className="mt-4 space-y-3">
+        <form onSubmit={submit} className="mt-4 space-y-4">
           {mode === "signup" && (
-            <input
-              className={input}
-              placeholder="Your first name"
-              aria-label="Display name"
-              maxLength={100}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-          <input className={input} type="email" required maxLength={255} placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          {mode !== "forgot" && (
-            <PasswordInput
-              label="Password"
-              className={input}
-              required
-              minLength={mode === "signup" ? 8 : undefined}
-              placeholder="Password"
-              autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              showPolicy={mode === "signup"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          )}
-          {mode === "signup" && (
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm">
+            <div>
+              <label
+                htmlFor="auth-display-name"
+                className="mb-1.5 block text-sm font-medium text-foreground"
+              >
+                First name
+              </label>
               <input
-                type="checkbox"
-                required
-                checked={is18}
-                onChange={(e) => setIs18(e.target.checked)}
-                className="mt-0.5 size-4 accent-primary"
+                id="auth-display-name"
+                className={inputCls}
+                placeholder="e.g. Maya"
+                autoComplete="given-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
               />
-              <span>I confirm that I am 18 years of age or older.</span>
-            </label>
+            </div>
           )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          {notice && <p className="rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">{notice}</p>}
+
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="mb-1.5 block text-sm font-medium text-foreground"
+            >
+              Email address
+            </label>
+            <input
+              id="auth-email"
+              className={inputCls}
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="demo@university.edu"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+
+          {mode !== "forgot" && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="auth-password" className="text-sm font-medium text-foreground">
+                  Password
+                </label>
+                <span className="text-xs text-muted-foreground">6+ characters</span>
+              </div>
+              <input
+                id="auth-password"
+                className={inputCls}
+                type="password"
+                required
+                minLength={6}
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/30 bg-status-risk-subtle p-3.5 text-sm text-status-risk-subtle-foreground"
+            >
+              <p className="font-medium">{error}</p>
+              {mode === "signin" && (
+                <button
+                  type="button"
+                  onClick={() => switchMode("forgot")}
+                  className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-2"
+                >
+                  Reset forgotten password instead
+                </button>
+              )}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              className="rounded-xl border border-border bg-secondary p-3.5 text-sm font-medium text-secondary-foreground"
+            >
+              {notice}
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={busy || (mode === "signup" && (!is18 || !passwordIsValid(password)))}
-            className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"
+            disabled={busy}
+            className="min-h-11 w-full rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
           >
-            {busy ? "One sec…" : mode === "signin" ? "Log in" : mode === "signup" ? "Sign up" : "Send reset link"}
+            {busy
+              ? "Checking credentials…"
+              : mode === "signin"
+                ? "Log in to ledger"
+                : mode === "signup"
+                  ? "Create login & continue to Plaid"
+                  : "Email password reset link"}
           </button>
         </form>
 
-        <div className="mt-5 space-y-1 text-center text-sm">
+        <div className="mt-5 flex flex-col items-center gap-1 border-t border-border pt-4 text-sm">
           {mode === "signin" && (
             <>
-              <button className="text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>Forgot password?</button>
-              <p>
-                New here? <button className="font-semibold text-primary" onClick={() => setMode("signup")}>Create an account</button>
-              </p>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+                onClick={() => switchMode("forgot")}
+              >
+                Forgot your password?
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center gap-1 px-3 text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => switchMode("signup")}
+              >
+                New to MoneyMate?{" "}
+                <span className="font-semibold text-primary">Sign up &amp; connect bank</span>
+              </button>
             </>
           )}
           {mode !== "signin" && (
-            <p>
-              Already have an account? <button className="font-semibold text-primary" onClick={() => setMode("signin")}>Log in</button>
-            </p>
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-1 px-3 text-sm text-muted-foreground hover:text-foreground"
+              onClick={() => switchMode("signin")}
+            >
+              Already have an account? <span className="font-semibold text-primary">Log in</span>
+            </button>
           )}
         </div>
       </div>

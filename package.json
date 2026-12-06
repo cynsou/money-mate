@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:plaid": "node --test \"supabase/functions/**/*.test.ts\" \"src/features/plaid/*.test.ts\"",
+    "plaid:sandbox-check": "node --env-file=.env.local scripts/plaid-sandbox-check.ts --user user_transactions_dynamic"
   },
   "overrides": {
     "rolldown": "1.2.1",
